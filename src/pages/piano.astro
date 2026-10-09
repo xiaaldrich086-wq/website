@@ -1,0 +1,22 @@
+---
+import KeyboardPiano from "@/components/features/piano/KeyboardPiano.svelte";
+import { siteConfig } from "@/config";
+import MainGridLayout from "@/layouts/MainGridLayout.astro";
+import "@/styles/piano.css";
+
+// 页面开关：与其他页面一致，关闭时返回 404
+if (!siteConfig.pages.piano) {
+	return Astro.redirect("/404/");
+}
+
+// 与导航项「键盘钢琴」（navBarConfig 的 LinkPresets.Piano）保持一致
+const title = "键盘钢琴";
+const description =
+	"浏览器里的键盘钢琴：用电脑键盘或鼠标弹奏，支持多键同时按下、三个八度与可切换的键位方案，音色由 Web Audio 现场合成，不依赖任何音频文件。";
+---
+
+<MainGridLayout title={title} description={description}>
+	<div class="piano-page">
+		<KeyboardPiano client:only="svelte" />
+	</div>
+</MainGridLayout>

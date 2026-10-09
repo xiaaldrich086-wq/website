@@ -1,0 +1,102 @@
+/* ============================================================
+ * 键盘钢琴页面外壳（/piano/）
+ * 与音乐可视化页同样的处理：全屏深色舞台，隐藏侧栏/分类栏/播放条，
+ * 但保留顶部导航栏可正常使用。
+ * ==========================================================*/
+
+.piano-page {
+	position: fixed;
+	inset: 0;
+	z-index: 100;
+	overflow: auto;
+	/* 顶部留出固定导航栏（4.5rem + 呼吸位）的高度，避免标题被压住 */
+	padding: clamp(88px, 12vh, 112px) clamp(12px, 3vw, 40px) clamp(20px, 4vh, 44px);
+	background:
+		radial-gradient(70% 55% at 50% 0%, rgba(232, 167, 101, 0.14), transparent 70%),
+		linear-gradient(180deg, #17110c 0%, #0d0906 100%);
+}
+
+/* 舞台切到霓虹紫时，整页底色跟着换，并撒一层星空 */
+html:has(.piano.theme-neon) .piano-page {
+	background:
+		radial-gradient(70% 55% at 50% 0%, rgba(140, 90, 255, 0.22), transparent 70%),
+		linear-gradient(180deg, #0d0913 0%, #060409 100%);
+}
+
+html:has(.piano.theme-neon) .piano-page::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background-image:
+		radial-gradient(1px 1px at 20% 30%, rgba(255, 255, 255, 0.5), transparent),
+		radial-gradient(1px 1px at 70% 18%, rgba(255, 255, 255, 0.4), transparent),
+		radial-gradient(1.5px 1.5px at 45% 62%, rgba(210, 190, 255, 0.45), transparent),
+		radial-gradient(1px 1px at 86% 54%, rgba(255, 255, 255, 0.35), transparent);
+	background-size:
+		340px 340px,
+		260px 260px,
+		420px 420px,
+		300px 300px;
+	opacity: 0.7;
+}
+
+/* 导航栏贴顶常驻。
+   注意 body.dynamic-navbar #top-row 的规则带 !important（left/right:0），
+   这里不能叠 transform: translateX(-50%)，否则整条导航栏会被推出视口。 */
+html:has(.piano-page) #top-row {
+	position: fixed !important;
+	top: 0 !important;
+	left: 0 !important;
+	right: 0 !important;
+	transform: none !important;
+	translate: none !important;
+	margin-inline: auto;
+}
+
+html:has(.piano-page) #navbar-wrapper,
+html:has(.piano-page) #navbar-wrapper.navbar-hidden {
+	opacity: 1 !important;
+	transform: none !important;
+	translate: none !important;
+}
+
+html:has(.piano-page) #left-sidebar-dynamic,
+html:has(.piano-page) #right-sidebar-dynamic,
+html:has(.piano-page) #category-bar-wrapper,
+html:has(.piano-page) #floating-dock,
+html:has(.piano-page) #live2d-widget,
+html:has(.piano-page) #spine-model-container,
+html:has(.piano-page) .floating-dock,
+html:has(.piano-page) #floating-lyrics-container {
+	display: none !important;
+}
+
+html:has(.piano-page) #progress-bar,
+html:has(.piano-page) .footer {
+	display: none !important;
+}
+
+html:has(.piano-page) #content-wrapper {
+	opacity: 1 !important;
+	transform: none !important;
+	animation: none !important;
+}
+
+html:has(.piano-page) #swup-container {
+	min-height: 100vh !important;
+	padding: 0 !important;
+}
+
+html:has(.piano-page).is-leaving #swup-container.transition-swup-main,
+html:has(.piano-page).is-rendering #swup-container.transition-swup-main {
+	animation: none !important;
+	filter: none !important;
+	opacity: 1 !important;
+	transform: none !important;
+}
+
+html:has(.piano-page),
+body:has(.piano-page) {
+	overflow: hidden !important;
+}

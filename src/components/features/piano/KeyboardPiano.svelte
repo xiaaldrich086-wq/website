@@ -1,0 +1,1957 @@
+<script lang="ts">
+	import { onMount } from "svelte";
+	import {
+		PIANO_SONGS,
+		parseMelody,
+		songBeats,
+		type PianoSong,
+	} from "@/data/piano-songs";
+
+	/* ============================================================
+	 * 音名 / 频率工具
+	 * ==========================================================*/
+	const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+	/** 八度内属于白键的半音偏移 */
+	const WHITE_SEMITONES = [0, 2, 4, 5, 7, 9, 11];
+	/** 八度内属于黑键的半音偏移（C# D# F# G# A#） */
+	const BLACK_SEMITONES = [1, 3, 6, 8, 10];
+	/** KeyboardEvent.code → 琴键上显示的字符 */
+	const KEY_LABELS: Record<string, string> = {
+		Comma: ",",
+		Period: ".",
+		Slash: "/",
+		Semicolon: ";",
+		Quote: "'",
+		BracketLeft: "[",
+		BracketRight: "]",
+	};
+	const labelOf = (code: string): string =>
+		KEY_LABELS[code] ?? code.replace(/^Key/, "").replace(/^Digit/, "");
+
+	const noteName = (midi: number): string =>
+		`${NOTE_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+	const freqOf = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);
+
+	/* ============================================================
+	 * 键位方案：用 KeyboardEvent.code（与输入法/大小写无关）
+	 * 每套方案覆盖「一层」= 两个八度（偏移 0–24），
+	 * [ 与 ] 在两层之间切换，正好差两个八度，音名对齐。
+	 * ==========================================================*/
+	type Scheme = {
+		id: string;
+		name: string;
+		desc: string;
+		map: Record<string, number>;
+	};
+
+	const SCHEMES: Scheme[] = [
+		{
+			id: "standard",
+			name: "标准 Z 行",
+			desc: "下排 Z S X D C V G B H N J M… 走低八度，上排 Q 2 W 3 E 5 R T 接高八度",
+			map: {
+				KeyZ: 0, KeyS: 1, KeyX: 2, KeyD: 3, KeyC: 4, KeyV: 5, KeyG: 6,
+				KeyB: 7, KeyH: 8, KeyN: 9, KeyJ: 10, KeyM: 11, Comma: 12,
+				KeyL: 13, Period: 14, Semicolon: 15, Slash: 16,
+				KeyQ: 17, Digit2: 18, KeyW: 19, Digit3: 20, KeyE: 21, KeyR: 22,
+				Digit5: 23, KeyT: 24,
+			},
+		},
+		{
+			id: "home",
+			name: "A 行",
+			desc: "A S D F G H J K… 走低八度（黑键在 W E T Y U），Z X C V B N M 接高八度",
+			map: {
+				KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6,
+				KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13,
+				KeyL: 14, KeyP: 15, Semicolon: 16, Quote: 17,
+				KeyZ: 18, KeyX: 19, KeyC: 20, KeyV: 21, KeyB: 22, KeyN: 23, KeyM: 24,
+			},
+		},
+		{
+			id: "numeric",
+			name: "数字区",
+			desc: "1 Q Z 2 S X C… 是循环排法，任意调都是同一套手指位置",
+			map: {
+				Digit1: 0, KeyQ: 1, KeyZ: 2, Digit2: 3, KeyS: 4, KeyX: 5, KeyC: 6,
+				KeyW: 7, KeyV: 8, KeyE: 9, KeyB: 10, KeyR: 11, KeyN: 12, KeyT: 13,
+				KeyM: 14, Digit5: 15, Comma: 16, KeyY: 17, KeyU: 18, KeyI: 19,
+				Digit6: 20, Digit7: 21, KeyO: 22, KeyP: 23, KeyL: 24,
+			},
+		},
+	];
+
+	/* ============================================================
+	 * 状态
+	 * ==========================================================*/
+	/** 琴键总音域：4 个八度（含顶端 C，共 49 键） */
+	const RANGE = 48;
+	/** 每个键位层覆盖两个八度 */
+	const LAYER_SPAN = 24;
+	const LAYERS = 2;
+	const MAX_VOICES = 24;
+	const MIN_BASE = 24; // C1
+	const MAX_BASE = 60; // C4
+
+	let schemeId = $state("standard");
+	let baseMidi = $state(24); // C1（默认展示四个八度 C1–C5）
+	/** 当前键位层：0 = 低两个八度，1 = 高两个八度 */
+	let layer = $state(0);
+	let volume = $state(0.75);
+	let wave = $state<"triangle" | "sawtooth" | "square" | "sine">("triangle");
+	let reverbOn = $state(true);
+	let sustain = $state(false);
+	let showSettings = $state(false);
+	/** 当前按下的音：midi + 来源键位标签 */
+	let active = $state<{ midi: number; label: string }[]>([]);
+	/** 弹奏时从琴键上飞出的音符，id 用于到时移除 */
+	let flying = $state<{ id: number; name: string; label: string; x: number }[]>([]);
+	let flySeq = 0;
+
+	const currentScheme = $derived(SCHEMES.find((s) => s.id === schemeId) ?? SCHEMES[0]);
+
+	/** 白键（含其在白键序列中的下标，用于给黑键定位） */
+	const whiteKeys = $derived.by(() => {
+		const out: { midi: number; index: number }[] = [];
+		for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
+			if (WHITE_SEMITONES.includes(((m % 12) + 12) % 12)) out.push({ midi: m, index: out.length });
+		}
+		return out;
+	});
+
+	/** 黑键：left 为相对键盘宽度的百分比锚点 */
+	const blackKeys = $derived.by(() => {
+		const whites = whiteKeys;
+		const out: { midi: number; left: number }[] = [];
+		if (whites.length === 0) return out;
+		for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
+			const semi = ((m % 12) + 12) % 12;
+			if (!BLACK_SEMITONES.includes(semi)) continue;
+			// 锚在它左边最近的白键右侧缝隙上
+			let below = -1;
+			for (let i = 0; i < whites.length; i++) {
+				if (whites[i].midi < m) below = i;
+			}
+			if (below < 0) continue;
+			out.push({ midi: m, left: ((below + 1) / whites.length) * 100 });
+		}
+		return out;
+	});
+
+	/** 当前层覆盖的起始/结束音（层间正好差两个八度） */
+	const layerStart = $derived(baseMidi + layer * LAYER_SPAN);
+	const layerEnd = $derived(layerStart + LAYER_SPAN);
+
+	/** 某个音位在当前方案下显示的键位字符（取第一个绑定；非当前层不显示） */
+	function labelFor(midi: number): string {
+		const offset = midi - layerStart;
+		if (offset < 0 || offset > LAYER_SPAN) return "";
+		const hit = Object.entries(currentScheme.map).find(([, v]) => v === offset);
+		return hit ? labelOf(hit[0]) : "";
+	}
+
+	const isActive = (midi: number): boolean => active.some((a) => a.midi === midi);
+	const isC = (midi: number): boolean => midi % 12 === 0;
+	const octaveLabel = $derived(`${noteName(baseMidi)} – ${noteName(baseMidi + RANGE)}`);
+	const layerLabel = $derived(`${noteName(layerStart)} 起`);
+
+	/** 某个音在键盘上的横向位置（百分比），用于让音符从对应琴键上方弹出 */
+	function keyXPercent(midi: number): number {
+		const whites = whiteKeys;
+		const w = whites.find((k) => k.midi === midi);
+		if (w && whites.length > 0) return ((w.index + 0.5) / whites.length) * 100;
+		const b = blackKeys.find((k) => k.midi === midi);
+		return b ? b.left : 50;
+	}
+
+	/** 生成一枚飞出的音符，最多同时保留 18 枚 */
+	function spawnFly(midi: number, label: string): void {
+		const id = ++flySeq;
+		flying = [...flying.slice(-17), { id, name: noteName(midi), label, x: keyXPercent(midi) }];
+		setTimeout(() => {
+			flying = flying.filter((f) => f.id !== id);
+		}, 1600);
+	}
+
+	/** 图例：只列当前层里出现的键位，按半音顺序 */
+	const legend = $derived.by(() => {
+		const byOffset = new Map<number, string[]>();
+		for (const [code, offset] of Object.entries(currentScheme.map)) {
+			if (offset < 0 || offset > LAYER_SPAN) continue;
+			const list = byOffset.get(offset) ?? [];
+			list.push(labelOf(code));
+			byOffset.set(offset, list);
+		}
+		return [...byOffset.entries()]
+			.sort((a, b) => a[0] - b[0])
+			.map(([offset, labels]) => ({
+				offset,
+				labels,
+				name: noteName(layerStart + offset),
+			}));
+	});
+
+	/* ============================================================
+	 * 合成音引擎：全部用振荡器现场生成，不依赖任何音频文件
+	 * ==========================================================*/
+	type Voice = { osc: OscillatorNode[]; gain: GainNode };
+	let ctx: AudioContext | null = null;
+	let master: GainNode | null = null;
+	let wet: GainNode | null = null;
+	const voices = new Map<number, Voice>();
+	/** 延音开启时被松开的音，等延音关闭再真正释放 */
+	const sustained = new Set<number>();
+
+	/** 生成一段指数衰减的噪声当作混响脉冲响应（同样是"合成"出来的） */
+	function makeImpulse(c: AudioContext, seconds: number, decay: number): AudioBuffer {
+		const len = Math.floor(c.sampleRate * seconds);
+		const buf = c.createBuffer(2, len, c.sampleRate);
+		for (let ch = 0; ch < 2; ch++) {
+			const data = buf.getChannelData(ch);
+			for (let i = 0; i < len; i++) {
+				data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+			}
+		}
+		return buf;
+	}
+
+	function ensureAudio(): AudioContext | null {
+		if (ctx) {
+			if (ctx.state === "suspended") void ctx.resume();
+			return ctx;
+		}
+		const Ctor: typeof AudioContext | undefined =
+			window.AudioContext ??
+			(window as unknown as { webkitAudioContext?: typeof AudioContext })
+				.webkitAudioContext;
+		if (!Ctor) return null;
+
+		ctx = new Ctor();
+		const comp = ctx.createDynamicsCompressor();
+		comp.threshold.value = -18;
+		comp.knee.value = 24;
+		comp.ratio.value = 6;
+		comp.attack.value = 0.004;
+		comp.release.value = 0.2;
+
+		master = ctx.createGain();
+		master.gain.value = volume;
+
+		const dry = ctx.createGain();
+		dry.gain.value = 1;
+
+		const verb = ctx.createConvolver();
+		verb.buffer = makeImpulse(ctx, 1.8, 2.6);
+		wet = ctx.createGain();
+		wet.gain.value = reverbOn ? 0.26 : 0;
+
+		master.connect(dry);
+		dry.connect(comp);
+		master.connect(verb);
+		verb.connect(wet);
+		wet.connect(comp);
+		comp.connect(ctx.destination);
+		return ctx;
+	}
+
+	function noteOn(midi: number, label: string): void {
+		if (isActive(midi)) return;
+		const c = ensureAudio();
+		if (!c || !master) return;
+		sustained.delete(midi);
+
+		// 复音上限：偷掉最早的发声
+		if (voices.size >= MAX_VOICES) {
+			const oldest = voices.keys().next().value;
+			if (typeof oldest === "number") release(oldest);
+		}
+
+		const t = c.currentTime;
+		const f = freqOf(midi);
+		// 低音区单独一套参数：失谐更小、滤波更暗、额外补一个低八度正弦撑"胸腔感"
+		const isBass = midi < 57;
+		const gain = c.createGain();
+		const filter = c.createBiquadFilter();
+		filter.type = "lowpass";
+		filter.Q.value = 0.9;
+		// 起音亮、随后变暗，接近真实乐器的音色包络
+		filter.frequency.setValueAtTime(Math.min(12000, f * (isBass ? 6 : 9)), t);
+		filter.frequency.exponentialRampToValueAtTime(
+			Math.max(160, f * (isBass ? 2 : 2.4)),
+			t + (isBass ? 1 : 0.7),
+		);
+
+		const oscs: OscillatorNode[] = [];
+		const mk = (type: OscillatorType, detune: number, level: number, octaveDown = false) => {
+			const o = c.createOscillator();
+			o.type = type;
+			o.frequency.value = octaveDown ? f / 2 : f;
+			o.detune.value = detune;
+			const g = c.createGain();
+			g.gain.value = level;
+			o.connect(g);
+			g.connect(filter);
+			o.start(t);
+			oscs.push(o);
+		};
+		mk(wave, 0, 0.72);
+		mk(wave === "sine" ? "triangle" : "sine", isBass ? 4 : 7, 0.42);
+		if (isBass) mk("sine", 0, 0.34, true);
+
+		filter.connect(gain);
+		gain.connect(master);
+
+		const peak = 0.22;
+		const sus = 0.13;
+		gain.gain.setValueAtTime(0.0001, t);
+		gain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+		gain.gain.exponentialRampToValueAtTime(sus, t + 0.24);
+
+		voices.set(midi, { osc: oscs, gain });
+		active = [...active, { midi, label }];
+		spawnFly(midi, label);
+		spawnSparks(midi);
+	}
+
+	function release(midi: number): void {
+		sustained.delete(midi);
+		const v = voices.get(midi);
+		if (!v || !ctx) return;
+		voices.delete(midi);
+		const t = ctx.currentTime;
+		const tail = midi < 57 ? 0.46 : 0.3; // 低音余音长一些
+		v.gain.gain.cancelScheduledValues(t);
+		v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), t);
+		v.gain.gain.exponentialRampToValueAtTime(0.0001, t + tail);
+		for (const o of v.osc) {
+			try {
+				o.stop(t + tail + 0.04);
+			} catch {
+				/* 已停止 */
+			}
+		}
+		active = active.filter((a) => a.midi !== midi);
+	}
+
+	function noteOff(midi: number): void {
+		if (sustain) {
+			sustained.add(midi);
+			// 视觉上仍然保持按下状态，只是声音不衰减
+			active = active.filter((a) => a.midi !== midi);
+			return;
+		}
+		release(midi);
+	}
+
+	function allNotesOff(): void {
+		for (const midi of [...voices.keys()]) release(midi);
+		sustained.clear();
+	}
+
+	function setSustain(next: boolean): void {
+		sustain = next;
+		if (!sustain) {
+			for (const midi of [...sustained]) release(midi);
+		}
+	}
+
+	/* ============================================================
+	 * 设置
+	 * ==========================================================*/
+	function setScheme(id: string): void {
+		allNotesOff();
+		schemeId = id;
+	}
+
+	function shiftOctave(delta: number): void {
+		allNotesOff();
+		baseMidi = Math.min(MAX_BASE, Math.max(MIN_BASE, baseMidi + delta * 12));
+	}
+
+	function setVolume(v: number): void {
+		volume = v;
+		if (master && ctx) master.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
+	}
+
+	function setWave(w: typeof wave): void {
+		allNotesOff();
+		wave = w;
+	}
+
+	function setReverb(on: boolean): void {
+		reverbOn = on;
+		if (wet && ctx) wet.gain.setTargetAtTime(on ? 0.26 : 0, ctx.currentTime, 0.05);
+	}
+
+	/* ============================================================
+	 * 曲库播放：前瞻式调度 —— 每 25ms 扫一次，提前 0.6s 把音符排进去，
+	 * 这样 setInterval 的抖动不会让节奏不稳
+	 * ==========================================================*/
+	let showLibrary = $state(false);
+	let currentSongId = $state<string | null>(null);
+	let isPlaying = $state(false);
+	let songPos = $state(0);
+	let tempo = $state(100);
+	let playTimer: ReturnType<typeof setInterval> | null = null;
+	let songStart = 0;
+	let nextIndex = 0;
+	let pausedBeat = 0;
+	let scheduled: number[] = [];
+
+	const currentSong = $derived(PIANO_SONGS.find((s) => s.id === currentSongId) ?? null);
+	const currentEvents = $derived(currentSong ? parseMelody(currentSong.melody) : []);
+	const totalBeats = $derived(currentSong ? songBeats(currentSong) : 0);
+	const progress = $derived(totalBeats > 0 ? Math.min(1, songPos / totalBeats) : 0);
+
+	function tick(): void {
+		if (!isPlaying || !currentSong) return;
+		const spb = 60 / tempo;
+		const now = performance.now();
+		const elapsed = (now - songStart) / 1000 / spb;
+
+		while (nextIndex < currentEvents.length && currentEvents[nextIndex].at < elapsed + 0.6) {
+			const ev = currentEvents[nextIndex];
+			const delay = Math.max(0, songStart + ev.at * spb * 1000 - now);
+			const id = window.setTimeout(() => {
+				if (!isPlaying) return;
+				if (ev.midi !== null) {
+					noteOn(ev.midi, "▶");
+					const off = window.setTimeout(() => release(ev.midi), Math.max(60, ev.dur * spb * 1000));
+					scheduled.push(off);
+				}
+			}, delay);
+			scheduled.push(id);
+			nextIndex += 1;
+		}
+
+		// 视觉条比发声早 0.6 秒进入队列，往前 1.2 秒的音符都会先出现，
+		// 每根条的"下落时长"= 它到命中时刻的剩余时间，所以落点时间点对得上
+		while (nextRainIndex < currentEvents.length && currentEvents[nextRainIndex].at < elapsed + 1.8) {
+			const ev = currentEvents[nextRainIndex];
+			nextRainIndex += 1;
+			if (ev.midi === null || ev.at < elapsed - 0.1) continue;
+			const delayMs = songStart + ev.at * spb * 1000 - now;
+			spawnRain(ev.midi, Math.max(240, delayMs));
+		}
+
+		songPos = elapsed;
+		if (elapsed > totalBeats + 0.6) {
+			stopPlayback();
+			songPos = 0;
+			pausedBeat = 0;
+		}
+	}
+
+	function stopPlayback(reset = true): void {
+		if (playTimer) {
+			clearInterval(playTimer);
+			playTimer = null;
+		}
+		for (const id of scheduled) window.clearTimeout(id);
+		scheduled = [];
+		clearVisuals();
+		allNotesOff();
+		isPlaying = false;
+		if (reset) {
+			songPos = 0;
+			pausedBeat = 0;
+		}
+	}
+
+	/** 选曲时自动把琴键音域挪到能完整覆盖这首曲子的位置（整八度挪，不改音高） */
+	function fitSongToRange(song: PianoSong): void {
+		const events = parseMelody(song.melody).filter((e) => e.midi !== null);
+		if (events.length === 0) return;
+		let min = 127;
+		let max = 0;
+		for (const e of events) {
+			const m = e.midi as number;
+			if (m < min) min = m;
+			if (m > max) max = m;
+		}
+		while (max > baseMidi + RANGE && baseMidi < MAX_BASE) baseMidi += 12;
+		while (min < baseMidi && baseMidi > MIN_BASE) baseMidi -= 12;
+	}
+
+	function play(song: PianoSong, from = 0): void {
+		const events = parseMelody(song.melody);
+		stopPlayback(false);
+		currentSongId = song.id;
+		fitSongToRange(song);
+		const spb = 60 / tempo;
+		songStart = performance.now() - from * spb * 1000;
+		nextIndex = 0;
+		while (nextIndex < events.length && events[nextIndex].at < from) nextIndex += 1;
+		nextRainIndex = 0;
+		while (nextRainIndex < events.length && events[nextRainIndex].at < from) nextRainIndex += 1;
+		songPos = from;
+		isPlaying = true;
+		if (!playTimer) playTimer = setInterval(tick, 25);
+		tick();
+	}
+
+	function pausePlayback(): void {
+		if (!isPlaying) return;
+		pausedBeat = Math.min(songPos, totalBeats);
+		stopPlayback(false);
+	}
+
+	/** 点曲库：同一首则播放/暂停切换，换曲则从头开始；开始播了就把曲库收起来，好看见琴键 */
+	function toggleSong(song: PianoSong): void {
+		if (currentSongId === song.id) {
+			if (isPlaying) pausePlayback();
+			else play(song, pausedBeat >= totalBeats ? 0 : pausedBeat);
+			return;
+		}
+		pausedBeat = 0;
+		play(song, 0);
+		showLibrary = false;
+	}
+
+	/* ============================================================
+	 * 舞台视觉：落下的音符条 + 命中星芒 + 光带
+	 * 音符条由播放调度器提前 1.2 秒生成（比发声早 0.6 秒），
+	 * 这样条子有足够时间"落"下来，看起来像瀑布而不是闪现
+	 * ==========================================================*/
+	type RainBar = { id: number; x: number; height: number; dur: number };
+	type Spark = { id: number; x: number; tx: number; ty: number; delay: number; size: number };
+
+	let stageTheme = $state<"gold" | "neon">("gold");
+	let rain = $state<RainBar[]>([]);
+	let sparks = $state<Spark[]>([]);
+	let rainSeq = 0;
+	let sparkSeq = 0;
+	let nextRainIndex = 0;
+	let rainTimers: number[] = [];
+
+	/** 生成一根落下的音符条：dur 毫秒后落到位 */
+	function spawnRain(midi: number, durMs: number): void {
+		const id = ++rainSeq;
+		const sec = Math.max(0.18, durMs / 1000);
+		rain = [
+			...rain.slice(-46),
+			{ id, x: keyXPercent(midi), height: Math.min(150, 20 + sec * 90), dur: durMs },
+		];
+		window.setTimeout(() => {
+			rain = rain.filter((r) => r.id !== id);
+		}, durMs + 260);
+	}
+
+	/** 命中星芒：以对应琴键为圆心径向迸发 */
+	function spawnSparks(midi: number): void {
+		if (sparkCount <= 0) return;
+		const x = keyXPercent(midi);
+		const batch: Spark[] = Array.from({ length: sparkCount }, (_, i) => {
+			const angle = ((360 / sparkCount) * i + Math.random() * 24) * (Math.PI / 180);
+			const dist = 22 + Math.random() * 34;
+			return {
+				id: ++sparkSeq,
+				x,
+				tx: Math.cos(angle) * dist,
+				ty: Math.sin(angle) * dist * 0.7,
+				delay: Math.random() * 70,
+				size: 3 + Math.random() * 4,
+			};
+		});
+		sparks = [...sparks.slice(-160), ...batch];
+		const ids = new Set(batch.map((s) => s.id));
+		window.setTimeout(() => {
+			sparks = sparks.filter((s) => !ids.has(s.id));
+		}, 1100);
+	}
+
+	function clearVisuals(): void {
+		for (const id of rainTimers) window.clearTimeout(id);
+		rainTimers = [];
+		rain = [];
+		sparks = [];
+		nextRainIndex = 0;
+	}
+
+	let sparkCount = $state(10);
+
+	/** 光带强度：按同时发声的音数算，0–1 */
+	const power = $derived(Math.min(1, active.length / 6));
+
+	/* ============================================================
+	 * 电脑键盘输入
+	 * ==========================================================*/
+	function onKeyDown(e: KeyboardEvent): void {
+		if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+
+		// 空格：延音
+		if (e.code === "Space") {
+			e.preventDefault();
+			if (!sustain) setSustain(true);
+			return;
+		}
+		// [ ]：在两层键位之间切换（低音区 / 高音区）
+		if (e.code === "BracketLeft") {
+			e.preventDefault();
+			allNotesOff();
+			layer = Math.max(0, layer - 1);
+			return;
+		}
+		if (e.code === "BracketRight") {
+			e.preventDefault();
+			allNotesOff();
+			layer = Math.min(LAYERS - 1, layer + 1);
+			return;
+		}
+		// ↑ ↓：整体移调
+		if (e.code === "ArrowUp") {
+			e.preventDefault();
+			shiftOctave(1);
+			return;
+		}
+		if (e.code === "ArrowDown") {
+			e.preventDefault();
+			shiftOctave(-1);
+			return;
+		}
+
+		const offset = currentScheme.map[e.code];
+		if (offset === undefined) return;
+		const midi = layerStart + offset;
+		if (midi < layerStart || midi > layerEnd) return;
+		e.preventDefault();
+		noteOn(midi, labelOf(e.code));
+	}
+
+	function onKeyUp(e: KeyboardEvent): void {
+		if (e.code === "Space") {
+			if (sustain) setSustain(false);
+			return;
+		}
+		const offset = currentScheme.map[e.code];
+		if (offset === undefined) return;
+		const midi = layerStart + offset;
+		if (midi < layerStart || midi > layerEnd) return;
+		e.preventDefault();
+		// 延音期间可能有别的键接管了同一音，这里只在没有其他声源时保持
+		if (sustain) {
+			const stillHeld = Object.entries(currentScheme.map).some(
+				([code, off]) => code !== e.code && baseMidi + off === midi && isActive(midi),
+			);
+			if (!stillHeld) noteOff(midi);
+			return;
+		}
+		noteOff(midi);
+	}
+
+	/* ============================================================
+	 * 鼠标 / 触摸输入（支持按住滑奏）
+	 * ==========================================================*/
+	let pointerDown = false;
+
+	function pressPointer(e: PointerEvent, midi: number): void {
+		e.preventDefault();
+		// 不使用 setPointerCapture：否则 pointerenter 不会派发到别的琴键上滑奏会失效
+		pointerDown = true;
+		noteOn(midi, labelFor(midi) || "指针");
+	}
+
+	function hoverPointer(e: PointerEvent, midi: number): void {
+		if (!pointerDown) return;
+		// 滑奏：换音就关掉旧音
+		release(midi);
+		noteOn(midi, labelFor(midi) || "指针");
+	}
+
+	function releasePointer(e: PointerEvent, midi: number): void {
+		e.preventDefault();
+		pointerDown = false;
+		noteOff(midi);
+	}
+
+	function releasePointerGlobal(): void {
+		if (!pointerDown) return;
+		pointerDown = false;
+		allNotesOff();
+	}
+
+	onMount(() => {
+		window.addEventListener("keydown", onKeyDown);
+		window.addEventListener("keyup", onKeyUp);
+		window.addEventListener("blur", allNotesOff);
+		window.addEventListener("pointerup", releasePointerGlobal);
+		return () => {
+			window.removeEventListener("keydown", onKeyDown);
+			window.removeEventListener("keyup", onKeyUp);
+			window.removeEventListener("blur", allNotesOff);
+			window.			removeEventListener("pointerup", releasePointerGlobal);
+			stopPlayback();
+			allNotesOff();
+			ctx?.close();
+			ctx = null;
+		};
+	});
+
+	const WAVES: { id: typeof wave; name: string }[] = [
+		{ id: "triangle", name: "三角" },
+		{ id: "sine", name: "正弦" },
+		{ id: "sawtooth", name: "锯齿" },
+		{ id: "square", name: "方波" },
+	];
+
+	/** 88 键概览条：A0(21) 到 C8(108)，共 52 个白键 */
+	const OVERVIEW_START = 21;
+	const OVERVIEW_WHITE = 52;
+	const OVERVIEW_KEYS = Array.from({ length: OVERVIEW_WHITE }, (_, i) => i);
+	const LAYER_LIST = Array.from({ length: LAYERS }, (_, i) => i);
+
+	/** 某个音在 88 键概览上的横向位置（百分比）；超出 88 键返回 -1 */
+	function overviewX(midi: number): number {
+		if (midi < OVERVIEW_START || midi > 108) return -1;
+		let n = 0;
+		for (let m = OVERVIEW_START; m < midi; m++) {
+			if (WHITE_SEMITONES.includes(((m % 12) + 12) % 12)) n += 1;
+		}
+		return (n / OVERVIEW_WHITE) * 100;
+	}
+
+	const overviewWindow = $derived.by(() => {
+		const left = overviewX(baseMidi);
+		const right = overviewX(baseMidi + RANGE);
+		if (left < 0 || right < 0) return { left: 0, width: 100 };
+		return { left, width: Math.max(2, right - left) };
+	});
+</script>
+
+<div class="piano" class:theme-neon={stageTheme === "neon"}>
+	<!-- 顶部：标题 + 状态 + 操作 -->
+	<header class="piano__bar">
+		<div class="piano__brand">
+			<h1>键盘钢琴</h1>
+			<p>电脑键盘直接弹 · 4 个八度 · 24 复音 · 曲库 {PIANO_SONGS.length} 首 · 无音频文件</p>
+		</div>
+
+		<div class="piano__meters">
+			<span class="piano__meter"><i>音域</i><b>{octaveLabel}</b></span>
+			<span class="piano__meter"><i>复音</i><b>{active.length} / {MAX_VOICES}</b></span>
+			<span class="piano__meter"><i>键位</i><b>{currentScheme.name}</b></span>
+			<span class="piano__meter"><i>层</i><b>{layerLabel}</b></span>
+		</div>
+
+		<div class="piano__actions">
+			<button
+				type="button"
+				class="piano__btn"
+				class:is-on={sustain}
+				onclick={() => setSustain(!sustain)}
+				title="空格键也可以切换延音"
+			>
+				延音
+			</button>
+			<button
+				type="button"
+				class="piano__btn"
+				onclick={() => (stageTheme = stageTheme === "gold" ? "neon" : "gold")}
+				title="切换舞台配色：暖金 / 霓虹"
+			>
+				舞台 · {stageTheme === "gold" ? "暖金" : "霓虹"}
+			</button>
+			<button
+				type="button"
+				class="piano__btn"
+				class:is-on={showLibrary}
+				onclick={() => (showLibrary = !showLibrary)}
+			>
+				曲库 · {PIANO_SONGS.length}
+			</button>
+			<button
+				type="button"
+				class="piano__btn"
+				class:is-on={showSettings}
+				onclick={() => (showSettings = !showSettings)}
+			>
+				设置
+			</button>
+			<a class="piano__btn piano__btn--ghost" href="/music/">音乐可视化 →</a>
+		</div>
+	</header>
+
+	<!-- 设置面板 -->
+	{#if showSettings}
+		<section class="piano__settings">
+			<div class="piano__field">
+				<span class="piano__label">键位方案</span>
+				<div class="piano__chips">
+					{#each SCHEMES as s (s.id)}
+						<button
+							type="button"
+							class="piano__chip"
+							class:is-on={schemeId === s.id}
+							onclick={() => setScheme(s.id)}
+						>
+							{s.name}
+						</button>
+					{/each}
+				</div>
+				<p class="piano__hint">{currentScheme.desc}</p>
+			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">音色</span>
+				<div class="piano__chips">
+					{#each WAVES as w (w.id)}
+						<button
+							type="button"
+							class="piano__chip"
+							class:is-on={wave === w.id}
+							onclick={() => setWave(w.id)}
+						>
+							{w.name}
+						</button>
+					{/each}
+				</div>
+				<p class="piano__hint">两个振荡器叠加，一个微失谐，再经过低通滤波</p>
+			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">键位层</span>
+				<div class="piano__chips">
+					{#each LAYER_LIST as i (i)}
+						<button
+							type="button"
+							class="piano__chip"
+							class:is-on={layer === i}
+							onclick={() => {
+								allNotesOff();
+								layer = i;
+							}}
+						>
+							第 {i + 1} 层 · {noteName(baseMidi + i * LAYER_SPAN)} 起
+						</button>
+					{/each}
+				</div>
+				<p class="piano__hint">快捷键 [ 与 ] 换层，每层覆盖两个八度</p>
+			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">整体移调</span>
+				<div class="piano__chips">
+					<button type="button" class="piano__chip" onclick={() => shiftOctave(-1)}>− 降八度</button>
+					<b class="piano__value">{octaveLabel}</b>
+					<button type="button" class="piano__chip" onclick={() => shiftOctave(1)}>升八度 +</button>
+				</div>
+				<p class="piano__hint">快捷键 ↑ ↓，四个八度可整体移调</p>
+			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">音量</span>
+				<div class="piano__chips">
+					<input
+						class="piano__range"
+						type="range"
+						min="0"
+						max="1"
+						step="0.01"
+						value={volume}
+						oninput={(e) => setVolume(Number(e.currentTarget.value))}
+					/>
+					<b class="piano__value">{Math.round(volume * 100)}%</b>
+				</div>
+			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">混响</span>
+				<div class="piano__chips">
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={reverbOn}
+						onclick={() => setReverb(!reverbOn)}
+					>
+						{reverbOn ? "已开启" : "已关闭"}
+					</button>
+				</div>
+				<p class="piano__hint">脉冲响应由衰减噪声现场生成</p>
+			</div>
+		</section>
+	{/if}
+
+	<!-- 曲库：公共版权与民歌旋律，单声部简化改编 -->
+	{#if showLibrary}
+		<section class="piano__library">
+			<div class="piano__library-head">
+				<span class="piano__label">曲库 · {PIANO_SONGS.length} 首</span>
+				<span class="piano__hint">
+					点任意一首开始播放，再点一次暂停；播放中依然可以自己弹，两者会叠在一起
+				</span>
+			</div>
+			<ul class="piano__songs">
+				{#each PIANO_SONGS as song (song.id)}
+					<li>
+						<button
+							type="button"
+							class="piano__song"
+							class:is-on={currentSongId === song.id}
+							class:is-playing={currentSongId === song.id && isPlaying}
+							title={song.note ?? ""}
+							onclick={() => toggleSong(song)}
+						>
+							<span class="piano__song-title">
+								{song.title}
+								{#if song.partial}<i class="piano__tag">片段</i>{/if}
+							</span>
+							<span class="piano__song-meta">{song.artist} · {song.bpm} BPM</span>
+							{#if song.note}
+								<span class="piano__song-note">{song.note}</span>
+							{/if}
+							<span class="piano__song-tags">
+								{#each song.tags as t (t)}<i class="piano__tag">{t}</i>{/each}
+							</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	<!-- 播放条 -->
+	{#if currentSong}
+		<div class="piano__player">
+			<div class="piano__player-info">
+				<b>{currentSong.title}</b>
+				<span>{currentSong.artist}</span>
+			</div>
+			<div class="piano__player-ctrl">
+				<button
+					type="button"
+					class="piano__btn piano__btn--gold"
+					onclick={() =>
+						isPlaying
+							? pausePlayback()
+							: play(currentSong, pausedBeat >= totalBeats ? 0 : pausedBeat)}
+				>
+					{isPlaying ? "暂停" : "继续"}
+				</button>
+				<button type="button" class="piano__btn" onclick={() => stopPlayback()}>停止</button>
+			</div>
+			<label class="piano__player-tempo">
+				<span>速度</span>
+				<input
+					class="piano__range"
+					type="range"
+					min="50"
+					max="180"
+					step="1"
+					value={tempo}
+					oninput={(e) => (tempo = Number(e.currentTarget.value))}
+				/>
+				<b>{tempo}</b>
+			</label>
+			<div class="piano__player-bar">
+				<i style={`width:${progress * 100}%`}></i>
+			</div>
+		</div>
+	{/if}
+
+	<!-- 当前发声的音：键位 + 音名 -->
+	<div class="piano__readout" aria-live="polite">
+		{#if active.length === 0}
+			<span class="piano__idle">按下琴键，或用电脑键盘弹</span>
+		{:else}
+			{#each active as a (a.midi)}
+				<span class="piano__note">
+					<b>{noteName(a.midi)}</b>
+					<i>{a.label}</i>
+				</span>
+			{/each}
+		{/if}
+	</div>
+
+	<!-- 88 键概览条：全曲音域 + 当前可视范围 + 正在响的音 -->
+	<div class="piano__overview" aria-hidden="true">
+		<div class="piano__overview-keys">
+			{#each OVERVIEW_KEYS as k (k)}<i></i>{/each}
+		</div>
+		<div
+			class="piano__overview-window"
+			style={`left:${overviewWindow.left}%;width:${overviewWindow.width}%`}
+		></div>
+		{#each active as a (a.midi)}
+			{#if overviewX(a.midi) >= 0}
+				<div class="piano__overview-dot" style={`left:${overviewX(a.midi)}%`}></div>
+			{/if}
+		{/each}
+	</div>
+
+	<!-- 3D 舞台：键盘带透视倾角，音符从对应琴键上方弹出 -->
+	<div class="piano__stage">
+		<div class="piano__scroll">
+		<!-- 舞台：琴键上方的空间，落下的音符条 / 命中星芒 / 光带都在这一层 -->
+		<div class="piano__rain-area" aria-hidden="true">
+			<div class="piano__beam" class:is-on={isPlaying} style={`--power:${power}`}></div>
+			<div class="piano__rain">
+				{#each rain as r (r.id)}
+					<span
+						class="piano__rain-bar"
+						style={`left:${r.x}%;height:${r.height}px;--fall:${r.dur}ms`}
+					></span>
+				{/each}
+			</div>
+			<div class="piano__sparks">
+				{#each sparks as s (s.id)}
+					<i
+						class="piano__spark"
+						style={`left:${s.x}%;--tx:${s.tx}px;--ty:${s.ty}px;--size:${s.size}px;animation-delay:${s.delay}ms`}
+					></i>
+				{/each}
+			</div>
+		</div>
+		<div class="piano__keys" style={`--white-count:${whiteKeys.length}`}>
+		{#each whiteKeys as k (k.midi)}
+			<button
+				type="button"
+				class="piano__key piano__key--white"
+				class:is-down={isActive(k.midi)}
+				onpointerdown={(e) => pressPointer(e, k.midi)}
+				onpointerenter={(e) => hoverPointer(e, k.midi)}
+				onpointerup={(e) => releasePointer(e, k.midi)}
+				onpointercancel={(e) => releasePointer(e, k.midi)}
+				aria-label={noteName(k.midi)}
+			>
+				{#if isC(k.midi)}<span class="piano__key-note">{noteName(k.midi)}</span>{/if}
+				<span class="piano__key-label">{labelFor(k.midi)}</span>
+			</button>
+		{/each}
+		{#each blackKeys as k (k.midi)}
+			<button
+				type="button"
+				class="piano__key piano__key--black"
+				class:is-down={isActive(k.midi)}
+				style={`left:${k.left}%`}
+				onpointerdown={(e) => pressPointer(e, k.midi)}
+				onpointerenter={(e) => hoverPointer(e, k.midi)}
+				onpointerup={(e) => releasePointer(e, k.midi)}
+				onpointercancel={(e) => releasePointer(e, k.midi)}
+				aria-label={noteName(k.midi)}
+			>
+				<span class="piano__key-label">{labelFor(k.midi)}</span>
+			</button>
+		{/each}
+		</div>
+		</div>
+
+		<!-- 飞出的音符 -->
+		<div class="piano__fly-layer" aria-hidden="true">
+			{#each flying as f (f.id)}
+				<span class="piano__fly" style={`left:${f.x}%`}>
+					<b>{f.name}</b>
+					<i>{f.label}</i>
+				</span>
+			{/each}
+		</div>
+	</div>
+
+	<!-- 键位映射图例 -->
+	<footer class="piano__legend">
+		<span class="piano__legend-title">键位映射</span>
+		<div class="piano__legend-list">
+			{#each legend as item (item.offset)}
+				<span class="piano__legend-item" class:is-black={!WHITE_SEMITONES.includes(item.offset % 12)}>
+					<b>{item.labels.join(" / ")}</b>
+					{item.name}
+				</span>
+			{/each}
+		</div>
+	</footer>
+</div>
+
+<style>
+	.piano {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		width: 100%;
+		max-width: 1180px;
+		margin: 0 auto;
+		color: rgba(255, 255, 255, 0.92);
+	}
+
+	/* ── 顶栏 ── */
+	.piano__bar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.piano__brand h1 {
+		margin: 0;
+		font-size: 22px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+	}
+
+	.piano__brand p {
+		margin: 4px 0 0;
+		font-size: 12px;
+		color: rgba(255, 255, 255, 0.5);
+	}
+
+	.piano__meters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.piano__meter {
+		display: inline-flex;
+		gap: 6px;
+		align-items: baseline;
+		padding: 5px 10px;
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 9999px;
+		background: rgba(255, 255, 255, 0.05);
+		font-size: 11px;
+	}
+
+	.piano__meter i {
+		font-style: normal;
+		color: rgba(255, 255, 255, 0.45);
+	}
+
+	.piano__meter b {
+		font-weight: 600;
+		color: rgba(240, 196, 143, 0.95);
+	}
+
+	.piano__actions {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+	}
+
+	.piano__btn {
+		padding: 8px 14px;
+		border: 1px solid rgba(255, 255, 255, 0.14);
+		border-radius: 9999px;
+		background: rgba(255, 255, 255, 0.06);
+		color: rgba(255, 255, 255, 0.82);
+		font-size: 12px;
+		cursor: pointer;
+		transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+	}
+
+	.piano__btn:hover {
+		background: rgba(232, 167, 101, 0.2);
+		color: #fff;
+		transform: translateY(-1px);
+	}
+
+	.piano__btn.is-on {
+		border-color: rgba(232, 167, 101, 0.7);
+		background: rgba(232, 167, 101, 0.24);
+		color: #fff;
+	}
+
+	.piano__btn--ghost {
+		text-decoration: none;
+	}
+
+	/* ── 设置面板 ── */
+	.piano__settings {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		gap: 14px;
+		padding: 16px;
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 16px;
+		background: rgba(255, 255, 255, 0.04);
+	}
+
+	.piano__field {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.piano__label {
+		font-size: 11px;
+		letter-spacing: 0.14em;
+		color: rgba(255, 255, 255, 0.42);
+	}
+
+	.piano__chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		align-items: center;
+	}
+
+	.piano__chip {
+		padding: 6px 12px;
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 9999px;
+		background: rgba(255, 255, 255, 0.05);
+		color: rgba(255, 255, 255, 0.78);
+		font-size: 12px;
+		cursor: pointer;
+		transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+	}
+
+	.piano__chip:hover {
+		border-color: rgba(232, 167, 101, 0.5);
+		color: #fff;
+	}
+
+	.piano__chip.is-on {
+		border-color: rgba(232, 167, 101, 0.75);
+		background: rgba(232, 167, 101, 0.24);
+		color: #fff;
+	}
+
+	.piano__value {
+		font-size: 12px;
+		font-weight: 600;
+		color: rgba(240, 196, 143, 0.95);
+	}
+
+	.piano__hint {
+		margin: 0;
+		font-size: 11px;
+		line-height: 1.6;
+		color: rgba(255, 255, 255, 0.42);
+	}
+
+	.piano__range {
+		flex: 1 1 auto;
+		min-width: 120px;
+		height: 4px;
+		border-radius: 9999px;
+		background: rgba(255, 255, 255, 0.16);
+		accent-color: #e8a765;
+	}
+
+	/* ── 当前发声 readout ── */
+	.piano__readout {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+		min-height: 44px;
+		padding: 8px 12px;
+		border: 1px solid rgba(255, 255, 255, 0.08);
+		border-radius: 14px;
+		background: rgba(0, 0, 0, 0.18);
+	}
+
+	.piano__idle {
+		font-size: 12px;
+		color: rgba(255, 255, 255, 0.38);
+	}
+
+	.piano__note {
+		display: inline-flex;
+		gap: 6px;
+		align-items: baseline;
+		padding: 4px 10px;
+		border: 1px solid rgba(232, 167, 101, 0.45);
+		border-radius: 9999px;
+		background: rgba(232, 167, 101, 0.16);
+		animation: piano-pop 0.18s ease;
+	}
+
+	.piano__note b {
+		font-size: 13px;
+		font-weight: 700;
+		color: #fff;
+	}
+
+	.piano__note i {
+		font-style: normal;
+		font-size: 11px;
+		color: rgba(255, 255, 255, 0.62);
+	}
+
+	@keyframes piano-pop {
+		from {
+			opacity: 0;
+			transform: translateY(3px) scale(0.96);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	/* ── 琴键 ── */
+	/* 3D 舞台：给整排琴键一个透视与倾角，键体靠 translateZ 抬起，
+	   按下时往下沉 —— 比纯平面多一层"立起来的琴"的空间感 */
+	.piano__stage {
+		position: relative;
+		perspective: 1500px;
+		perspective-origin: 50% -10%;
+	}
+
+	.piano__keys {
+		position: relative;
+		display: flex;
+		height: clamp(150px, 25vh, 230px);
+		/* 28 个白键，窄屏时靠横向滚动保证每键 ≥ 30px 还能按得下 */
+		min-width: 860px;
+		padding: 10px 4px 4px;
+		/* 黑键宽度按白键数量换算：真实钢琴黑键约等于白键宽度的 58% */
+		--white-count: 29;
+		border-radius: 18px;
+		background: linear-gradient(180deg, #2a1e14 0%, #150e08 62%, #0c0805 100%);
+		box-shadow:
+			0 34px 70px -30px rgba(0, 0, 0, 0.95),
+			inset 0 1px 0 rgba(255, 255, 255, 0.08);
+		transform: rotateX(15deg);
+		transform-style: preserve-3d;
+		transform-origin: 50% 0%;
+		user-select: none;
+		touch-action: none;
+	}
+
+	.piano__key {
+		position: relative;
+		padding: 0;
+		border: none;
+		cursor: pointer;
+		transform-style: preserve-3d;
+		transition:
+			background-color 0.12s ease,
+			transform 0.09s ease,
+			box-shadow 0.14s ease;
+	}
+
+	.piano__key--white {
+		flex: 1 1 0;
+		min-width: 0;
+		margin-right: 2px;
+		border-radius: 0 0 8px 8px;
+		background: linear-gradient(180deg, #fdfbf6 0%, #f1ece0 74%, #e2dbcb 100%);
+		/* 0 8px 0 画出键体下沿的厚度 */
+		box-shadow:
+			0 8px 0 #bdb09a,
+			0 12px 14px -8px rgba(0, 0, 0, 0.6);
+		transform: translateZ(10px);
+	}
+
+	.piano__key--white:hover {
+		background: linear-gradient(180deg, #fff8ec 0%, #f6ecdb 100%);
+	}
+
+	.piano__key--white.is-down {
+		background: linear-gradient(180deg, #f7c98a 0%, #e09a4c 100%);
+		box-shadow:
+			0 2px 0 #a9712f,
+			0 4px 10px -6px rgba(0, 0, 0, 0.6);
+		transform: translateZ(2px);
+	}
+
+	.piano__key--black {
+		position: absolute;
+		top: 8px;
+		/* 宽度跟着白键数量走：白键 58% ≈ 真实钢琴比例 */
+		width: calc(58% / var(--white-count, 15));
+		height: 62%;
+		border-radius: 0 0 6px 6px;
+		background: linear-gradient(180deg, #453c33 0%, #1b1613 100%);
+		box-shadow:
+			0 8px 0 #0d0a08,
+			0 14px 16px -8px rgba(0, 0, 0, 0.7);
+		/* 黑键抬得更高，形成立体的琴键高低差 */
+		transform: translateX(-50%) translateZ(24px);
+		z-index: 2;
+	}
+
+	.piano__key--black:hover {
+		background: linear-gradient(180deg, #564b40 0%, #241d18 100%);
+	}
+
+	.piano__key--black.is-down {
+		background: linear-gradient(180deg, #e8a765 0%, #a9712f 100%);
+		box-shadow: 0 2px 0 #7d5322;
+		transform: translateX(-50%) translateZ(14px);
+	}
+
+	.piano__key-label {
+		position: absolute;
+		bottom: 8px;
+		left: 50%;
+		transform: translateX(-50%);
+		font-size: 10px;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		color: rgba(60, 45, 30, 0.62);
+		pointer-events: none;
+	}
+
+	.piano__key--black .piano__key-label {
+		bottom: 6px;
+		color: rgba(255, 255, 255, 0.55);
+	}
+
+	.piano__key--white.is-down .piano__key-label {
+		color: rgba(50, 30, 10, 0.8);
+	}
+
+	.piano__key-note {
+		position: absolute;
+		top: 8px;
+		left: 50%;
+		transform: translateX(-50%);
+		font-size: 10px;
+		color: rgba(60, 45, 30, 0.45);
+		pointer-events: none;
+	}
+
+	/* ── 图例 ── */
+	.piano__legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+	}
+
+	.piano__legend-title {
+		font-size: 11px;
+		letter-spacing: 0.14em;
+		color: rgba(255, 255, 255, 0.42);
+	}
+
+	.piano__legend-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.piano__legend-item {
+		display: inline-flex;
+		gap: 5px;
+		align-items: baseline;
+		padding: 3px 8px;
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 7px;
+		background: rgba(255, 255, 255, 0.05);
+		font-size: 10px;
+	}
+
+	.piano__legend-item b {
+		font-weight: 700;
+		color: rgba(240, 196, 143, 0.95);
+	}
+
+	.piano__legend-item i {
+		font-style: normal;
+		color: rgba(255, 255, 255, 0.5);
+	}
+
+	.piano__legend-item.is-black {
+		border-color: rgba(255, 255, 255, 0.06);
+		background: rgba(0, 0, 0, 0.25);
+	}
+
+	/* ── 飞出的音符 ── */
+	.piano__fly-layer {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		z-index: 3;
+	}
+
+	.piano__fly {
+		position: absolute;
+		bottom: 24%;
+		display: inline-flex;
+		gap: 5px;
+		align-items: baseline;
+		padding: 4px 10px;
+		border: 1px solid rgba(255, 255, 255, 0.24);
+		border-radius: 9999px;
+		background: linear-gradient(140deg, rgba(242, 185, 120, 0.96), rgba(220, 138, 60, 0.92));
+		color: #2b1a0a;
+		font-size: 12px;
+		white-space: nowrap;
+		box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.85);
+		transform: translateX(-50%);
+		animation: piano-fly 1.5s cubic-bezier(0.22, 0.68, 0.32, 1) forwards;
+	}
+
+	.piano__fly b {
+		font-weight: 700;
+	}
+
+	.piano__fly i {
+		font-style: normal;
+		font-size: 11px;
+		opacity: 0.7;
+	}
+
+	@keyframes piano-fly {
+		0% {
+			opacity: 0;
+			transform: translate(-50%, 12px) scale(0.7) rotate(-5deg);
+		}
+		18% {
+			opacity: 1;
+			transform: translate(-50%, -8px) scale(1.08) rotate(0deg);
+		}
+		100% {
+			opacity: 0;
+			transform: translate(-50%, -130px) scale(0.92) rotate(4deg);
+		}
+	}
+
+	/* ── 曲库 ── */
+	.piano__library {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 14px 16px;
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 16px;
+		background: rgba(255, 255, 255, 0.04);
+	}
+
+	.piano__library-head {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		align-items: baseline;
+		justify-content: space-between;
+	}
+
+	.piano__songs {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+		gap: 8px;
+		max-height: 24vh;
+		margin: 0;
+		padding: 0;
+		overflow-y: auto;
+		list-style: none;
+	}
+
+	.piano__song {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		width: 100%;
+		padding: 10px 12px;
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 12px;
+		background: rgba(255, 255, 255, 0.04);
+		color: rgba(255, 255, 255, 0.86);
+		text-align: left;
+		cursor: pointer;
+		transition:
+			border-color 0.2s ease,
+			background-color 0.2s ease,
+			transform 0.2s ease;
+	}
+
+	.piano__song:hover {
+		border-color: rgba(232, 167, 101, 0.45);
+		background: rgba(232, 167, 101, 0.1);
+		transform: translateY(-1px);
+	}
+
+	.piano__song.is-on {
+		border-color: rgba(232, 167, 101, 0.7);
+		background: rgba(232, 167, 101, 0.16);
+	}
+
+	.piano__song.is-playing {
+		animation: piano-glow 1.6s ease-in-out infinite;
+	}
+
+	@keyframes piano-glow {
+		0%,
+		100% {
+			box-shadow:
+				0 0 0 1px rgba(232, 167, 101, 0.45),
+				0 10px 24px -14px rgba(232, 167, 101, 0.7);
+		}
+		50% {
+			box-shadow:
+				0 0 0 1px rgba(232, 167, 101, 0.85),
+				0 12px 30px -12px rgba(232, 167, 101, 1);
+		}
+	}
+
+	.piano__song-title {
+		display: flex;
+		gap: 6px;
+		align-items: center;
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	.piano__song-meta {
+		font-size: 11px;
+		color: rgba(255, 255, 255, 0.5);
+	}
+
+	.piano__song-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.piano__tag {
+		padding: 1px 7px;
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 9999px;
+		font-size: 10px;
+		font-style: normal;
+		color: rgba(255, 255, 255, 0.6);
+	}
+
+	/* ── 播放条 ── */
+	.piano__player {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		align-items: center;
+		padding: 10px 14px;
+		border: 1px solid rgba(232, 167, 101, 0.28);
+		border-radius: 14px;
+		background: linear-gradient(140deg, rgba(232, 167, 101, 0.14), rgba(255, 255, 255, 0.03));
+	}
+
+	.piano__player-info {
+		display: flex;
+		flex-direction: column;
+		min-width: 130px;
+	}
+
+	.piano__player-info b {
+		font-size: 14px;
+	}
+
+	.piano__player-info span {
+		font-size: 11px;
+		color: rgba(255, 255, 255, 0.5);
+	}
+
+	.piano__player-ctrl {
+		display: flex;
+		gap: 8px;
+	}
+
+	.piano__player-tempo {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		font-size: 11px;
+		color: rgba(255, 255, 255, 0.55);
+	}
+
+	.piano__player-tempo b {
+		color: rgba(240, 196, 143, 0.95);
+	}
+
+	.piano__player-bar {
+		flex: 1 1 160px;
+		height: 6px;
+		overflow: hidden;
+		border-radius: 9999px;
+		background: rgba(255, 255, 255, 0.12);
+	}
+
+	.piano__player-bar i {
+		display: block;
+		height: 100%;
+		border-radius: 9999px;
+		background: linear-gradient(90deg, #f2b978, #dc8a3c);
+		transition: width 0.1s linear;
+	}
+
+	.piano__btn--gold {
+		border-color: rgba(232, 167, 101, 0.6);
+		background: linear-gradient(140deg, #f2b978, #dc8a3c);
+		color: #2b1a0a;
+		font-weight: 600;
+	}
+
+	.piano__btn--gold:hover {
+		background: linear-gradient(140deg, #f2b978, #dc8a3c);
+		color: #2b1a0a;
+		filter: brightness(1.07);
+	}
+
+	/* ── 88 键概览条 ── */
+	.piano__overview {
+		position: relative;
+		height: 30px;
+		overflow: hidden;
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 8px;
+		background: rgba(0, 0, 0, 0.32);
+	}
+
+	.piano__overview-keys {
+		display: flex;
+		gap: 1px;
+		height: 100%;
+		padding: 5px 2px;
+	}
+
+	.piano__overview-keys i {
+		flex: 1 1 0;
+		border-radius: 1px;
+		background: rgba(255, 255, 255, 0.2);
+	}
+
+	.piano__overview-window {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		border: 1px solid rgba(232, 167, 101, 0.85);
+		border-radius: 6px;
+		background: rgba(232, 167, 101, 0.14);
+		pointer-events: none;
+		transition: left 0.25s ease, width 0.25s ease;
+	}
+
+	.piano__overview-dot {
+		position: absolute;
+		bottom: 3px;
+		width: 4px;
+		height: 12px;
+		margin-left: -2px;
+		border-radius: 2px;
+		background: #f2b978;
+		box-shadow: 0 0 8px rgba(242, 185, 120, 0.9);
+	}
+
+	/* 窄屏时横向滚动，保证每个白键都还按得下 */
+	.piano__scroll {
+		overflow-x: auto;
+		overflow-y: hidden;
+		padding-bottom: 4px;
+	}
+
+	.piano__scroll::-webkit-scrollbar {
+		height: 6px;
+	}
+
+	.piano__scroll::-webkit-scrollbar-thumb {
+		border-radius: 9999px;
+		background: rgba(232, 167, 101, 0.45);
+	}
+
+	/* ────────────────────────────────────────────────
+	 * 舞台主题变量：暖金（默认）/ 霓虹紫
+	 * 把金色抽成变量之后，切换主题只要换一组值
+	 * ────────────────────────────────────────────────*/
+	.piano {
+		--piano-accent: #e8a765;
+		--piano-accent-2: #dc8a3c;
+		--piano-accent-soft: rgba(232, 167, 101, 0.28);
+		--piano-glow: rgba(242, 185, 120, 0.9);
+		--piano-on-1: #f7c98a;
+		--piano-on-2: #e09a4c;
+		--piano-beam: #f2b978;
+	}
+
+	.piano.theme-neon {
+		--piano-accent: #b78bff;
+		--piano-accent-2: #7c4dff;
+		--piano-accent-soft: rgba(150, 110, 255, 0.32);
+		--piano-glow: rgba(168, 130, 255, 0.95);
+		--piano-on-1: #c9a6ff;
+		--piano-on-2: #7c4dff;
+		--piano-beam: #9d6bff;
+	}
+
+	/* 按下的键、飞出的音符、进度条等统一走变量 */
+	.piano .piano__key--white.is-down {
+		background: linear-gradient(180deg, var(--piano-on-1) 0%, var(--piano-on-2) 100%);
+	}
+
+	.piano .piano__key--black.is-down {
+		background: linear-gradient(180deg, var(--piano-on-1) 0%, var(--piano-on-2) 100%);
+	}
+
+	.piano .piano__fly {
+		border-color: rgba(255, 255, 255, 0.28);
+		background: linear-gradient(140deg, var(--piano-on-1), var(--piano-on-2));
+	}
+
+	.piano .piano__player-bar i {
+		background: linear-gradient(90deg, var(--piano-beam), var(--piano-accent-2));
+	}
+
+	.piano .piano__btn--gold {
+		border-color: var(--piano-accent);
+		background: linear-gradient(140deg, var(--piano-beam), var(--piano-accent-2));
+	}
+
+	.piano .piano__overview-window {
+		border-color: var(--piano-accent);
+		background: var(--piano-accent-soft);
+	}
+
+	.piano .piano__overview-dot {
+		background: var(--piano-beam);
+		box-shadow: 0 0 8px var(--piano-glow);
+	}
+
+	/* ── 舞台：琴键上方的 falling 区域 ── */
+	.piano__rain-area {
+		position: relative;
+		height: clamp(120px, 19vh, 210px);
+		overflow: hidden;
+	}
+
+	/* 琴床上方的发光横带，强度跟着同时发声的音数走 */
+	.piano__beam {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 3px;
+		border-radius: 9999px;
+		background: linear-gradient(
+			90deg,
+			transparent,
+			var(--piano-beam) 18%,
+			var(--piano-glow) 50%,
+			var(--piano-beam) 82%,
+			transparent
+		);
+		box-shadow: 0 0 22px var(--piano-glow);
+		opacity: calc(0.22 + 0.78 * var(--power, 0));
+		transform: scaleY(calc(1 + var(--power, 0) * 0.9));
+		transition: opacity 0.2s ease, transform 0.2s ease;
+	}
+
+	.piano__beam.is-on {
+		animation: beam-breathe 1.8s ease-in-out infinite;
+	}
+
+	@keyframes beam-breathe {
+		0%,
+		100% {
+			filter: brightness(1);
+		}
+		50% {
+			filter: brightness(1.35);
+		}
+	}
+
+	/* 落下的音符条 */
+	.piano__rain {
+		position: absolute;
+		inset: 0;
+	}
+
+	.piano__rain-bar {
+		position: absolute;
+		bottom: 0;
+		width: 9px;
+		margin-left: -4.5px;
+		border-radius: 5px;
+		background: linear-gradient(180deg, var(--piano-accent-soft), var(--piano-accent));
+		box-shadow: 0 0 14px var(--piano-accent-soft);
+		transform-origin: 50% 100%;
+		animation: rain-fall var(--fall, 600ms) linear forwards;
+	}
+
+	@keyframes rain-fall {
+		0% {
+			opacity: 0;
+			transform: translateY(-260px) scaleY(0.55);
+		}
+		14% {
+			opacity: 1;
+		}
+		86% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(0) scaleY(1);
+		}
+	}
+
+	/* 命中星芒 */
+	.piano__sparks {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 0;
+	}
+
+	.piano__spark {
+		position: absolute;
+		bottom: 0;
+		width: var(--size, 4px);
+		height: var(--size, 4px);
+		border-radius: 50%;
+		background: var(--piano-glow);
+		box-shadow: 0 0 8px var(--piano-glow);
+		animation: spark-fly 0.9s cubic-bezier(0.16, 0.84, 0.44, 1) forwards;
+	}
+
+	@keyframes spark-fly {
+		0% {
+			opacity: 1;
+			transform: translate(-50%, 0) scale(0.5);
+		}
+		70% {
+			opacity: 0.9;
+		}
+		100% {
+			opacity: 0;
+			transform: translate(calc(-50% + var(--tx, 0px)), var(--ty, -20px)) scale(1.15);
+		}
+	}
+
+	/* ── 移动端 ── */
+	@media (max-width: 768px) {
+		.piano__bar {
+			align-items: flex-start;
+		}
+
+		.piano__brand h1 {
+			font-size: 19px;
+		}
+
+		.piano__keys {
+			height: clamp(130px, 26vh, 190px);
+		}
+
+		.piano__songs {
+			grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+			max-height: 32vh;
+		}
+
+		.piano__fly {
+			font-size: 11px;
+		}
+
+		.piano__key-label {
+			bottom: 5px;
+			font-size: 9px;
+		}
+
+		.piano__key-note {
+			display: none;
+		}
+
+		.piano__legend-item {
+			font-size: 9px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.piano__key,
+		.piano__btn,
+		.piano__chip,
+		.piano__note {
+			transition: none;
+			animation: none;
+		}
+	}
+</style>
