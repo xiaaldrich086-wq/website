@@ -68,6 +68,12 @@ export const zh_CN: Translation = {
 	[Key.musicProgress]: "播放进度",
 	[Key.musicCover]: "封面",
 	[Key.musicNoCover]: "暂无封面",
+	[Key.musicSearch]: "搜索",
+	[Key.musicSearchPlaceholder]: "搜索歌曲、歌手",
+	[Key.musicSearching]: "搜索中...",
+	[Key.musicSearchEmpty]: "没有找到相关歌曲",
+	[Key.musicSearchFailed]: "搜索失败，请稍后重试",
+	[Key.musicBackToPlaylist]: "返回歌单",
 	[Key.musicAudioPlayer]: "音频播放器",
 
 	// 公告栏

@@ -62,6 +62,12 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 			// 项目
 			LinkPresets.Projects,
 
+			// 音乐可视化
+			LinkPresets.Music,
+
+			// 键盘钢琴
+			LinkPresets.Piano,
+
 			// 相册
 			LinkPresets.Gallery,
 
@@ -193,6 +199,18 @@ export const LinkPresets: Record<string, NavBarLink> = {
 		url: "/projects/",
 		icon: "material-symbols:rocket-launch",
 		pageKey: "projects",
+	},
+	Music: {
+		name: "音乐可视化",
+		url: "/music/",
+		icon: "material-symbols:graphic-eq",
+		pageKey: "music",
+	},
+	Piano: {
+		name: "键盘钢琴",
+		url: "/piano/",
+		icon: "material-symbols:piano",
+		pageKey: "piano",
 	},
 	Gallery: {
 		name: "相册",

@@ -68,6 +68,12 @@ export const ko: Translation = {
 	[Key.musicProgress]: "재생 진행률",
 	[Key.musicCover]: "커버",
 	[Key.musicNoCover]: "커버 이미지 없음",
+	[Key.musicSearch]: "검색",
+	[Key.musicSearchPlaceholder]: "곡명 또는 아티스트 검색",
+	[Key.musicSearching]: "검색 중...",
+	[Key.musicSearchEmpty]: "일치하는 곡이 없습니다",
+	[Key.musicSearchFailed]: "검색에 실패했습니다. 잠시 후 다시 시도해 주세요",
+	[Key.musicBackToPlaylist]: "재생 목록으로 돌아가기",
 	[Key.musicAudioPlayer]: "오디오 플레이어",
 
 	// Announcement

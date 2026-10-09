@@ -68,6 +68,12 @@ export const ja: Translation = {
 	[Key.musicProgress]: "再生の進捗",
 	[Key.musicCover]: "カバー",
 	[Key.musicNoCover]: "カバーなし",
+	[Key.musicSearch]: "検索",
+	[Key.musicSearchPlaceholder]: "曲名・アーティストを検索",
+	[Key.musicSearching]: "検索中...",
+	[Key.musicSearchEmpty]: "該当する曲が見つかりません",
+	[Key.musicSearchFailed]: "検索に失敗しました。しばらくしてからお試しください",
+	[Key.musicBackToPlaylist]: "プレイリストに戻る",
 	[Key.musicAudioPlayer]: "オーディオプレーヤー",
 
 	// お知らせ

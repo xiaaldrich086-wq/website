@@ -68,6 +68,12 @@ export const ru: Translation = {
 	[Key.musicProgress]: "Прогресс воспроизведения",
 	[Key.musicCover]: "Обложка",
 	[Key.musicNoCover]: "Нет обложки",
+	[Key.musicSearch]: "Поиск",
+	[Key.musicSearchPlaceholder]: "Поиск песен и исполнителей",
+	[Key.musicSearching]: "Поиск...",
+	[Key.musicSearchEmpty]: "Подходящие песни не найдены",
+	[Key.musicSearchFailed]: "Не удалось выполнить поиск, попробуйте позже",
+	[Key.musicBackToPlaylist]: "Вернуться к плейлисту",
 	[Key.musicAudioPlayer]: "Аудиоплеер",
 
 	// Объявление

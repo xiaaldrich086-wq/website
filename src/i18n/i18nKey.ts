@@ -91,6 +91,12 @@ enum I18nKey {
 	musicProgress = "musicProgress",
 	musicCover = "musicCover",
 	musicNoCover = "musicNoCover",
+	musicSearch = "musicSearch",
+	musicSearchPlaceholder = "musicSearchPlaceholder",
+	musicSearching = "musicSearching",
+	musicSearchEmpty = "musicSearchEmpty",
+	musicSearchFailed = "musicSearchFailed",
+	musicBackToPlaylist = "musicBackToPlaylist",
 	musicAudioPlayer = "musicAudioPlayer",
 
 	themeColor = "themeColor",

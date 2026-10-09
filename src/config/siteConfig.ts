@@ -21,6 +21,10 @@ const pages = resolvePageToggles({
 	dynamic: true,
 	// 项目展示页开关
 	projects: true,
+	// 音乐可视化页面开关（3D 音乐地形，与站内播放器共享播放状态）
+	music: true,
+	// 键盘钢琴页面开关（Web Audio 合成器，支持多键同时按下）
+	piano: true,
 	// 相册页面开关
 	gallery: true,
 	// 书签导航页面开关
@@ -42,33 +46,32 @@ const pages = resolvePageToggles({
 
 export const siteConfig: SiteConfig = {
 	// 站点标题
-	title: "Firefly",
+	title: "幻想变现",
 
 	// 站点副标题
-	subtitle: "Demo site",
+	subtitle: "让幻想，落到现实里",
 
 	// 站点 URL
 	site_url: "https://firefly.cuteleaf.cn",
 
 	// 站点描述
 	description:
-		"Firefly 是一款基于 Astro 框架和 Fuwari 模板开发的清新美观且现代化个人博客主题模板，专为技术爱好者和内容创作者设计。该主题融合了现代 Web 技术栈，提供了丰富的功能模块和高度可定制的界面，让您能够轻松打造出专业且美观的个人博客网站。",
+		"一片把幻想兑现成现实的自留地：3D 音乐地形、键盘钢琴，以及正在生长的一切。",
 
 	// 站点关键词
 	keywords: [
-		"Firefly",
-		"Fuwari",
-		"Astro",
-		"ACGN",
-		"博客",
-		"技术博客",
-		"静态博客",
+		"幻想变现",
+		"音乐可视化",
+		"键盘钢琴",
+		"Three.js",
+		"自留地",
 	],
 
 	// 主题色
 	themeColor: {
-		// 主题色的默认色相，范围从 0 到 360。例如：红色：0，青色：200，蓝绿色：250，粉色：345
-		hue: 165,
+		// 主题色的默认色相（OKLCH 色相），范围从 0 到 360；暖橙/金色约在 50-70 之间
+		// 幻想变现：黄金时刻暖橙，与暖色壁纸、音乐地形色板统一（原模板 165 青绿 → 205 水青蓝 → 60 暖橙）
+		hue: 60,
 		// 默认模式："light" 亮色，"dark" 暗色，"system" 跟随系统
 		defaultMode: "system",
 	},
@@ -117,7 +120,7 @@ export const siteConfig: SiteConfig = {
 			alt: "🍀",
 		},
 		// 导航栏标题
-		title: "Firefly Blog",
+		title: "幻想变现",
 		// 全宽导航栏，导航栏是否占满屏幕宽度
 		widthFull: false,
 		// 导航菜单对齐方式，left：左对齐，center：居中
@@ -132,7 +135,8 @@ export const siteConfig: SiteConfig = {
 	},
 
 	// 站点开始日期，用于统计运行天数
-	siteStartDate: "2025-01-01",
+	// "幻想变现"成立日：2026-09-16
+	siteStartDate: "2026-09-16",
 
 	// 站点时区（IANA 时区字符串），用于格式化bangumi、rss里的构建日期时间等等..
 	// 示例："Asia/Shanghai", "UTC", 如果为空，则按照构建服务器的时区进行时区转换

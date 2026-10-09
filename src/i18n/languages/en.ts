@@ -68,6 +68,12 @@ export const en: Translation = {
 	[Key.musicProgress]: "Playback Progress",
 	[Key.musicCover]: "Cover",
 	[Key.musicNoCover]: "No cover available",
+	[Key.musicSearch]: "Search",
+	[Key.musicSearchPlaceholder]: "Search songs or artists",
+	[Key.musicSearching]: "Searching...",
+	[Key.musicSearchEmpty]: "No matching songs found",
+	[Key.musicSearchFailed]: "Search failed, please try again later",
+	[Key.musicBackToPlaylist]: "Back to playlist",
 	[Key.musicAudioPlayer]: "Audio Player",
 
 	// Announcement
