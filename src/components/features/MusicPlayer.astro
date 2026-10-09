@@ -15,6 +15,9 @@ const config = musicPlayerConfig;
 
 const widgetId =
 	id || `music-widget-${Math.random().toString(36).substring(2, 9)}`;
+
+// 搜歌入口开关：关闭时不渲染按钮与抽屉，控制器脚本也会跳过对应逻辑
+const searchEnabled = config.search?.enable === true;
 ---
 
 <div id={widgetId} class:list={["music-player-widget w-full relative transition-all duration-300", className]} style={style} role="region" aria-label={i18n(I18nKey.music)}>
@@ -38,7 +41,7 @@ const widgetId =
                 </h3>
             </div>
             <!-- Top Right: Lyric Toggle -->
-            <button class={`btn-lrc-toggle hover:text-(--primary) transition-all duration-300 p-0.5 pr-2 transform active:scale-95 text-neutral-400 shrink-0 ${!config.showLyrics ? 'hidden' : ''}`} title={i18n(I18nKey.musicLyrics)} aria-label={i18n(I18nKey.musicLyrics)}>
+            <button class={`btn-lrc-toggle hover:text-(--primary) transition-all duration-300 p-0.5 transform active:scale-95 text-neutral-400 shrink-0 ${!config.showLyrics ? 'hidden' : ''}`} title={i18n(I18nKey.musicLyrics)} aria-label={i18n(I18nKey.musicLyrics)}>
                 <Icon name="material-symbols:subtitles-off-outline-rounded" class="icon-lrc-off text-xl" aria-hidden="true" />
                 <Icon name="material-symbols:subtitles-outline-rounded" class="icon-lrc-on text-xl hidden" aria-hidden="true" />
             </button>
@@ -108,6 +111,13 @@ const widgetId =
         <Icon name="material-symbols:skip-next-rounded" class="text-3xl" aria-hidden="true" />
     </button>
 
+    <!-- Search Toggle：展开歌单抽屉并聚焦搜索框 -->
+    {searchEnabled && (
+        <button class="btn-search-toggle text-neutral-400 hover:text-(--primary) transition-all duration-300 p-2 transform active:scale-95" title={i18n(I18nKey.musicSearch)} aria-label={i18n(I18nKey.musicSearch)} type="button">
+            <Icon name="material-symbols:search-rounded" class="text-xl" aria-hidden="true" />
+        </button>
+    )}
+
     <!-- Playlist Toggle Arrow -->
     <button class="btn-drawer-toggle text-neutral-400 hover:text-(--primary) transition-all duration-300 p-2 transform active:scale-95" title={i18n(I18nKey.musicPlaylist)} aria-label={i18n(I18nKey.musicPlaylist)}>
         <Icon name="mdi:playlist-music" class="text-xl" aria-hidden="true" />
@@ -129,6 +139,20 @@ const widgetId =
 <div class="playlist-drawer grid transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] grid-rows-[0fr] opacity-0">
     <div class="overflow-hidden min-h-0">
             <div class="mt-2 pt-2 border-t border-neutral-100 dark:border-white/5 mx-1">
+            {searchEnabled && (
+            <div class="mb-2">
+                <div class="playlist-search flex items-center gap-1">
+                    <input class="search-input flex-1 min-w-0 bg-transparent border border-neutral-300 dark:border-neutral-600 rounded-md px-2 py-1 text-xs text-neutral-700 dark:text-neutral-200 placeholder-neutral-400 outline-none focus:border-(--primary)" type="search" placeholder={i18n(I18nKey.musicSearchPlaceholder)} aria-label={i18n(I18nKey.musicSearch)} autocomplete="off" />
+                    <button class="search-btn text-neutral-400 hover:text-(--primary) transition-colors p-1" type="button" title={i18n(I18nKey.musicSearch)} aria-label={i18n(I18nKey.musicSearch)}>
+                        <Icon name="material-symbols:search-rounded" class="text-base" aria-hidden="true" />
+                    </button>
+                </div>
+                <button class="back-to-playlist hidden items-center gap-1 mt-2 text-[10px] text-neutral-400 hover:text-(--primary) transition-colors" type="button">
+                    <Icon name="material-symbols:arrow-back-rounded" class="text-sm" aria-hidden="true" />
+                    <span>{i18n(I18nKey.musicBackToPlaylist)}</span>
+                </button>
+            </div>
+            )}
             <div class="playlist-container max-h-48 overflow-y-auto custom-scrollbar pr-1 pb-1 relative" role="listbox" aria-label={i18n(I18nKey.musicPlaylist)}>
                 <!-- Items -->
             </div>

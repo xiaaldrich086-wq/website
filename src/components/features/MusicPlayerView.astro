@@ -26,6 +26,12 @@ const viewConfigStr = JSON.stringify({
 		pause: i18n(I18nKey.musicPause),
 		noCover: i18n(I18nKey.musicNoCover),
 		music: i18n(I18nKey.music),
+		search: i18n(I18nKey.musicSearch),
+		searchPlaceholder: i18n(I18nKey.musicSearchPlaceholder),
+		searching: i18n(I18nKey.musicSearching),
+		searchEmpty: i18n(I18nKey.musicSearchEmpty),
+		searchFailed: i18n(I18nKey.musicSearchFailed),
+		backToPlaylist: i18n(I18nKey.musicBackToPlaylist),
 	},
 });
 ---
@@ -118,6 +124,11 @@ const viewConfigStr = JSON.stringify({
             btnDrawer: widget.querySelector('.btn-drawer-toggle'),
             playlistDrawer: widget.querySelector('.playlist-drawer'),
             playlistContainer: widget.querySelector('.playlist-container'),
+            // 搜索元素：未启用搜索时不渲染，故不放进 _critical 校验，相关逻辑单独判空
+            btnSearchToggle: widget.querySelector('.btn-search-toggle'),
+            searchInput: widget.querySelector('.search-input'),
+            searchBtn: widget.querySelector('.search-btn'),
+            btnBackToPlaylist: widget.querySelector('.back-to-playlist'),
             itemTemplate: document.getElementById('playlist-item-template')
         };
 
@@ -255,7 +266,7 @@ const viewConfigStr = JSON.stringify({
         }
 
         // ── Virtual scroll helpers (absolute-position based) ──────
-        var PRIMARY_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#6366f1';
+        var PRIMARY_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#e8a765';
 
         function vsApplyActiveStyle(el, isActive) {
             var overlay = el.querySelector('.item-active-overlay');
@@ -480,6 +491,54 @@ const viewConfigStr = JSON.stringify({
             }
         }
 
+        // ── Search（结果为临时队列，点选即播，原歌单不动）─────────
+        function doSearch() {
+            if (!ui.searchInput) return;
+            var keyword = (ui.searchInput.value || '').trim();
+            if (!keyword) return;
+
+            // 用 placeholder 当状态栏：搜索中 / 无结果 / 失败，2 秒后恢复
+            var originalPlaceholder = ui.searchInput.placeholder;
+            ui.searchInput.disabled = true;
+            ui.searchInput.placeholder = cfg.i18n.searching;
+            // 搜索后展开歌单，让用户直接看到结果并点播
+            openPlaylistDrawer();
+
+            function finish(message) {
+                ui.searchInput.disabled = false;
+                if (message) {
+                    ui.searchInput.placeholder = message;
+                    setTimeout(function () {
+                        ui.searchInput.placeholder = originalPlaceholder;
+                    }, 2000);
+                } else {
+                    ui.searchInput.placeholder = originalPlaceholder;
+                    ui.searchInput.value = '';
+                }
+            }
+
+            mgr.search(keyword).then(function (r) {
+                if (!r || !r.ok) finish(cfg.i18n.searchFailed);
+                else if (r.count === 0) finish(cfg.i18n.searchEmpty);
+                else finish('');
+            }).catch(function (err) {
+                console.warn('Music search failed:', err);
+                finish(cfg.i18n.searchFailed);
+            });
+        }
+
+        // 搜索态下显示「返回歌单」入口
+        function updateSearchModeUI(isSearch) {
+            if (!ui.btnBackToPlaylist) return;
+            if (isSearch) {
+                ui.btnBackToPlaylist.classList.remove('hidden');
+                ui.btnBackToPlaylist.classList.add('inline-flex');
+            } else {
+                ui.btnBackToPlaylist.classList.add('hidden');
+                ui.btnBackToPlaylist.classList.remove('inline-flex');
+            }
+        }
+
         // ── Full sync from manager state (for late-mount) ────────
         function syncAll() {
             var s = mgr.getState();
@@ -494,6 +553,8 @@ const viewConfigStr = JSON.stringify({
             }
 
             renderPlaylist(s.playlist, s.currentIndex);
+            // 迟到挂载时同步搜索态，否则列表是搜索结果却没有「返回歌单」入口
+            updateSearchModeUI(!!s.isSearchMode);
             if (s.track) updateTrackUI(s.track);
             updatePlayStateUI(s.isPlaying);
             updateModeUI(s.playMode);
@@ -538,6 +599,14 @@ const viewConfigStr = JSON.stringify({
             } else {
                 ui.title.innerText = cfg.i18n.noSongs;
             }
+        });
+
+        // 播放队列变化：进入/退出搜索结果时重渲染列表，并同步「返回歌单」入口
+        on('fm:queue-changed', function (e) {
+            var d = e.detail || {};
+            // 搜索结果里没有"正在播放"的那首，传 -1 避免错误高亮第一条
+            renderPlaylist(d.playlist || [], d.isSearch ? -1 : mgr.getState().currentIndex);
+            updateSearchModeUI(!!d.isSearch);
         });
 
         on('fm:track', function (e) {
@@ -601,69 +670,105 @@ const viewConfigStr = JSON.stringify({
         });
 
         // ── Drawer logic (local state) ───────────────────────────
+        // 歌词 / 列表两个抽屉互斥，这里统一开关的样式与类名
+        function setDrawerOpen(drawer, btn, open) {
+            if (!drawer || !btn) return;
+            if (open) {
+                drawer.style.gridTemplateRows = '1fr';
+                drawer.classList.add('opacity-100');
+                drawer.classList.remove('opacity-0');
+                btn.classList.add('text-(--primary)');
+                btn.classList.remove('text-neutral-400');
+            } else {
+                drawer.style.gridTemplateRows = '0fr';
+                drawer.classList.remove('opacity-100');
+                drawer.classList.add('opacity-0');
+                btn.classList.remove('text-(--primary)');
+                btn.classList.add('text-neutral-400');
+            }
+        }
+
+        var setLrcIcon = function (open) {
+            ui.iconLrcOn.classList.toggle('hidden', !open);
+            ui.iconLrcOff.classList.toggle('hidden', open);
+        };
+
+        function openPlaylistDrawer() {
+            // 打开列表时先收起歌词
+            setDrawerOpen(ui.lrcDrawer, ui.btnLrc, false);
+            setLrcIcon(false);
+
+            setDrawerOpen(ui.playlistDrawer, ui.btnDrawer, true);
+            local.vs.drawerOpen = true;
+
+            // Render playlist after drawer transition settles
+            if (local.vs.playlist.length > 0) {
+                requestAnimationFrame(function () {
+                    vsSetContainerHeight();
+                    vsCommitRange();
+                });
+            }
+        }
+
+        function closePlaylistDrawer() {
+            setDrawerOpen(ui.playlistDrawer, ui.btnDrawer, false);
+            local.vs.drawerOpen = false;
+        }
+
         ui.btnLrc.addEventListener('click', function () {
             var isOpen = ui.lrcDrawer.style.gridTemplateRows === '1fr';
             if (isOpen) {
-                ui.lrcDrawer.style.gridTemplateRows = '0fr';
-                ui.lrcDrawer.classList.remove('opacity-100');
-                ui.lrcDrawer.classList.add('opacity-0');
-                ui.btnLrc.classList.remove('text-(--primary)');
-                ui.btnLrc.classList.add('text-neutral-400');
-                ui.iconLrcOn.classList.add('hidden');
-                ui.iconLrcOff.classList.remove('hidden');
+                setDrawerOpen(ui.lrcDrawer, ui.btnLrc, false);
+                setLrcIcon(false);
             } else {
-                // Close playlist if open
-                ui.playlistDrawer.style.gridTemplateRows = '0fr';
-                ui.playlistDrawer.classList.remove('opacity-100');
-                ui.playlistDrawer.classList.add('opacity-0');
-                ui.btnDrawer.classList.remove('text-(--primary)');
-                ui.btnDrawer.classList.add('text-neutral-400');
+                // 打开歌词前先收起列表
+                closePlaylistDrawer();
 
-                ui.lrcDrawer.style.gridTemplateRows = '1fr';
-                ui.lrcDrawer.classList.add('opacity-100');
-                ui.lrcDrawer.classList.remove('opacity-0');
-                ui.btnLrc.classList.add('text-(--primary)');
-                ui.btnLrc.classList.remove('text-neutral-400');
-                ui.iconLrcOn.classList.remove('hidden');
-                ui.iconLrcOff.classList.add('hidden');
+                setDrawerOpen(ui.lrcDrawer, ui.btnLrc, true);
+                setLrcIcon(true);
             }
         });
 
         ui.btnDrawer.addEventListener('click', function () {
             var isOpen = ui.playlistDrawer.style.gridTemplateRows === '1fr';
-            if (isOpen) {
-                ui.playlistDrawer.style.gridTemplateRows = '0fr';
-                ui.playlistDrawer.classList.remove('opacity-100');
-                ui.playlistDrawer.classList.add('opacity-0');
-                ui.btnDrawer.classList.add('text-neutral-400');
-                ui.btnDrawer.classList.remove('text-(--primary)');
-                local.vs.drawerOpen = false;
-            } else {
-                // Close lyrics if open
-                ui.lrcDrawer.style.gridTemplateRows = '0fr';
-                ui.lrcDrawer.classList.remove('opacity-100');
-                ui.lrcDrawer.classList.add('opacity-0');
-                ui.btnLrc.classList.remove('text-(--primary)');
-                ui.btnLrc.classList.add('text-neutral-400');
-                ui.iconLrcOn.classList.add('hidden');
-                ui.iconLrcOff.classList.remove('hidden');
-
-                ui.playlistDrawer.style.gridTemplateRows = '1fr';
-                ui.playlistDrawer.classList.add('opacity-100');
-                ui.playlistDrawer.classList.remove('opacity-0');
-                ui.btnDrawer.classList.remove('text-neutral-400');
-                ui.btnDrawer.classList.add('text-(--primary)');
-                local.vs.drawerOpen = true;
-
-                // Render playlist after drawer transition settles
-                if (local.vs.playlist.length > 0) {
-                    requestAnimationFrame(function () {
-                        vsSetContainerHeight();
-                        vsCommitRange();
-                    });
-                }
-            }
+            if (isOpen) closePlaylistDrawer();
+            else openPlaylistDrawer();
         });
+
+        // ── Search wiring（未启用搜索时元素不存在，逐个判空）──────
+        if (ui.searchInput) {
+            ui.searchInput.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    doSearch();
+                }
+            });
+        }
+
+        if (ui.searchBtn) {
+            ui.searchBtn.addEventListener('click', function () {
+                doSearch();
+            });
+        }
+
+        // 控制栏搜索按钮：展开歌单抽屉并聚焦搜索框
+        if (ui.btnSearchToggle) {
+            ui.btnSearchToggle.addEventListener('click', function () {
+                openPlaylistDrawer();
+                if (ui.searchInput) {
+                    setTimeout(function () {
+                        ui.searchInput.focus();
+                    }, 150);
+                }
+            });
+        }
+
+        // 从搜索结果回到原歌单
+        if (ui.btnBackToPlaylist) {
+            ui.btnBackToPlaylist.addEventListener('click', function () {
+                mgr.clearSearch();
+            });
+        }
 
         // ── Playlist virtual scroll listener ──────────────────────
         ui.playlistContainer.addEventListener('scroll', function () {

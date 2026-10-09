@@ -35,6 +35,7 @@ const managerConfigStr = JSON.stringify({
 	volume: config.volume ?? 0.7,
 	playMode: config.playMode ?? "list",
 	showLyrics: config.showLyrics ?? true,
+	search: config.search ?? null,
 	i18n: {
 		noPlaying: i18n(I18nKey.musicNoPlaying),
 		lyrics: i18n(I18nKey.musicLyrics),
@@ -95,17 +96,21 @@ const managerConfigStr = JSON.stringify({
     }
 
     // ── Audio element (persistent, attached to body) ────────
-    var audio = document.createElement('audio');
+    // 复用已存在的元素并挂固定 id：/music/ 可视化页要靠它拿到同一个 <audio> 做频谱分析
+    var audio = document.getElementById('firefly-music-audio') || document.createElement('audio');
+    audio.id = 'firefly-music-audio';
     audio.crossOrigin = 'anonymous';
     audio.style.display = 'none';
     audio.preload = 'none'; // 阻止浏览器预加载和自动恢复播放
-    document.body.appendChild(audio);
+    if (!audio.parentNode) document.body.appendChild(audio);
     audio.pause(); // 确保不自动播放
 
     // ── State ────────────────────────────────────────────────
     var loadVersion = 0; // incremented on each loadTrack to discard stale play() results
     var state = {
-        playlist: [],
+        playlist: [],        // 原歌单（Meting/local 载入后不再变动）
+        searchQueue: [],     // 搜索结果：临时播放队列，不影响原歌单
+        searchKeyword: '',
         currentIndex: 0,
         isPlaying: false,
         playMode: 0, // 0: list, 1: one, 2: random
@@ -114,6 +119,7 @@ const managerConfigStr = JSON.stringify({
             : (config.volume || 0.7),
         isMuted: false,
         lyrics: [],
+        lyricsStatus: 'loading',
         currentLrcIndex: -1,
         initialized: false,
         initializing: false,
@@ -130,52 +136,133 @@ const managerConfigStr = JSON.stringify({
         window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
     }
 
-    // ── Meting fetch ─────────────────────────────────────────
-    async function fetchMetingData() {
-        if (!config.meting) return;
-        var m = config.meting;
-        var apis = [m.api].concat(m.fallbackApis || []);
+    // ── Meting helpers ───────────────────────────────────────
+    // Meting 各实例返回的字段名略有差异（title/name、author/artist、pic/cover），
+    // 这里统一成播放器内部使用的结构
+    function mapMetingItem(item) {
+        return {
+            name: item.title || item.name || 'Unknown',
+            artist: item.author || item.artist || 'Unknown',
+            url: item.url,
+            pic: item.pic || item.cover || '',
+            lrc: item.lrc
+        };
+    }
+
+    // 按 api 模板拼出请求地址；:r 传随机数，用于绕开中间层缓存
+    function buildMetingUrl(baseApi, server, type, id) {
+        var fetchUrl = baseApi
+            .replace(':server', server)
+            .replace(':type', type)
+            .replace(':id', id)
+            .replace(':r', Math.random());
+        if (config.meting && config.meting.auth) fetchUrl += '&auth=' + config.meting.auth;
+        return fetchUrl;
+    }
+
+    // 依次尝试主 API 与备用 API：
+    //   { data: [...] } —— 至少有一个接口正常响应（数组可能为空，代表确实没有内容）
+    //   { error }       —— 所有接口都请求失败
+    // 这样调用方能把「没有结果」和「请求失败」区分开
+    async function requestMetingList(server, type, id) {
+        if (!config.meting) return { error: new Error('Meting is not configured') };
+        var apis = [config.meting.api].concat(config.meting.fallbackApis || []);
+        var lastError = null;
+        var sawArrayResponse = false;
 
         for (var i = 0; i < apis.length; i++) {
             var baseApi = apis[i];
             if (!baseApi) continue;
             try {
-                var fetchUrl = baseApi
-                    .replace(':server', m.server)
-                    .replace(':type', m.type)
-                    .replace(':id', m.id)
-                    .replace(':r', Math.random());
-                if (m.auth) fetchUrl += '&auth=' + m.auth;
-
-                var res = await fetch(fetchUrl);
+                var res = await fetch(buildMetingUrl(baseApi, server, type, id));
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 var data = await res.json();
-
-                if (Array.isArray(data) && data.length > 0) {
-                    state.playlist = data.map(function (item) {
-                        return {
-                            name: item.title || item.name || 'Unknown',
-                            artist: item.author || item.artist || 'Unknown',
-                            url: item.url,
-                            pic: item.pic || item.cover || '',
-                            lrc: item.lrc
-                        };
-                    });
-                    return;
+                if (Array.isArray(data)) {
+                    if (data.length > 0) return { data: data };
+                    // 空数组先记下，继续试备用 API，全部为空才算真的没有内容
+                    sawArrayResponse = true;
+                    continue;
                 }
+                lastError = new Error('Unexpected response');
             } catch (e) {
+                lastError = e;
                 console.warn('Meting API failed for ' + baseApi, e);
             }
         }
-        throw new Error('All Meting APIs failed');
+
+        if (sawArrayResponse) return { data: [] };
+        return { error: lastError || new Error('All Meting APIs failed') };
+    }
+
+    // ── Meting fetch ─────────────────────────────────────────
+    async function fetchMetingData() {
+        if (!config.meting) return;
+        var m = config.meting;
+        var result = await requestMetingList(m.server, m.type, m.id);
+        if (result.error) throw result.error;
+        state.playlist = result.data.map(mapMetingItem);
+    }
+
+    // ── 播放队列：有搜索结果时用搜索结果，否则用原歌单 ────────
+    function activeQueue() {
+        return state.searchQueue.length > 0 ? state.searchQueue : state.playlist;
+    }
+
+    // ── Search（基于 Meting 的 type=search）──────────────────
+    // 结果只写进「临时队列」，原歌单完全不动；返回 { ok, count }
+    // 未启用/空关键词 → { ok:false }；接口全挂 → 抛出错误
+    async function search(keyword) {
+        var s = config.search;
+        var kw = (keyword || '').trim();
+        if (!s || s.enable === false || !config.meting || !kw) {
+            return { ok: false, count: 0 };
+        }
+
+        var server = s.server || config.meting.server || 'netease';
+        var result = await requestMetingList(server, 'search', encodeURIComponent(kw));
+
+        // 部分平台在 Meting 上不提供 search 接口，失败时回退网易云重试
+        if (result.error && server !== 'netease') {
+            result = await requestMetingList('netease', 'search', encodeURIComponent(kw));
+        }
+        if (result.error) throw result.error;
+
+        var limit = s.limit > 0 ? s.limit : 20;
+        var results = [];
+        for (var i = 0; i < result.data.length && results.length < limit; i++) {
+            var track = mapMetingItem(result.data[i]);
+            // 搜到但拿不到播放地址的条目直接过滤，避免点进去必然失败
+            if (track.url) results.push(track);
+        }
+
+        if (results.length === 0) return { ok: true, count: 0 };
+
+        state.searchQueue = results;
+        state.searchKeyword = kw;
+        emit('fm:queue-changed', { playlist: results, isSearch: true, keyword: kw });
+        return { ok: true, count: results.length };
+    }
+
+    // 退出搜索，回到原歌单
+    function clearSearch() {
+        if (state.searchQueue.length === 0) return;
+        state.searchQueue = [];
+        state.searchKeyword = '';
+        emit('fm:queue-changed', {
+            playlist: state.playlist,
+            isSearch: false,
+            keyword: ''
+        });
     }
 
     // ── Lyrics ───────────────────────────────────────────────
     function loadLyrics(track) {
         state.lyrics = [];
+        state.lyricsStatus = 'loading';
         state.currentLrcIndex = -1;
 
         if (!track.lrc) {
+            state.lyricsStatus = 'none';
             emit('fm:lyrics', { lyrics: [], status: 'none' });
             return;
         }
@@ -190,15 +277,18 @@ const managerConfigStr = JSON.stringify({
                 .then(function (r) { return r.text(); })
                 .then(function (text) {
                     state.lyrics = parseLRC(text);
-                    emit('fm:lyrics', { lyrics: state.lyrics, status: 'loaded' });
+                    state.lyricsStatus = state.lyrics.length > 0 ? 'loaded' : 'none';
+                    emit('fm:lyrics', { lyrics: state.lyrics, status: state.lyricsStatus });
                 })
                 .catch(function () {
                     state.lyrics = [];
+                    state.lyricsStatus = 'failed';
                     emit('fm:lyrics', { lyrics: [], status: 'failed' });
                 });
         } else {
             state.lyrics = parseLRC(track.lrc);
-            emit('fm:lyrics', { lyrics: state.lyrics, status: state.lyrics.length > 0 ? 'loaded' : 'none' });
+            state.lyricsStatus = state.lyrics.length > 0 ? 'loaded' : 'none';
+            emit('fm:lyrics', { lyrics: state.lyrics, status: state.lyricsStatus });
         }
     }
 
@@ -230,9 +320,10 @@ const managerConfigStr = JSON.stringify({
 
     // ── Track loading ────────────────────────────────────────
     function loadTrack(index, autoPlay) {
-        if (index < 0 || index >= state.playlist.length) return;
+        var queue = activeQueue();
+        if (index < 0 || index >= queue.length) return;
         state.currentIndex = index;
-        var track = state.playlist[index];
+        var track = queue[index];
         var ver = ++loadVersion;
 
         if (errorSkipTimeout) {
@@ -287,21 +378,25 @@ const managerConfigStr = JSON.stringify({
             audio.play();
             return;
         }
+        var queue = activeQueue();
+        if (queue.length === 0) return;
         var nextIndex;
         if (state.playMode === 2) {
-            nextIndex = Math.floor(Math.random() * state.playlist.length);
+            nextIndex = Math.floor(Math.random() * queue.length);
         } else {
-            nextIndex = (state.currentIndex + 1) % state.playlist.length;
+            nextIndex = (state.currentIndex + 1) % queue.length;
         }
         loadTrack(nextIndex, true);
     }
 
     function playPrev() {
+        var queue = activeQueue();
+        if (queue.length === 0) return;
         var prevIndex;
         if (state.playMode === 2) {
-            prevIndex = Math.floor(Math.random() * state.playlist.length);
+            prevIndex = Math.floor(Math.random() * queue.length);
         } else {
-            prevIndex = (state.currentIndex - 1 + state.playlist.length) % state.playlist.length;
+            prevIndex = (state.currentIndex - 1 + queue.length) % queue.length;
         }
         loadTrack(prevIndex, true);
     }
@@ -461,9 +556,12 @@ const managerConfigStr = JSON.stringify({
     window.__fireflyMusic = {
         init: init,
         getState: function () {
-            var track = state.playlist[state.currentIndex] || null;
+            var queue = activeQueue();
+            var track = queue[state.currentIndex] || null;
             return {
-                playlist: state.playlist,
+                playlist: queue,
+                isSearchMode: state.searchQueue.length > 0,
+                searchKeyword: state.searchKeyword,
                 currentIndex: state.currentIndex,
                 track: track,
                 isPlaying: state.isPlaying,
@@ -476,6 +574,7 @@ const managerConfigStr = JSON.stringify({
                 currentTimeStr: formatTime(audio.currentTime),
                 durationStr: formatTime(audio.duration),
                 lyrics: state.lyrics,
+                lyricsStatus: state.lyricsStatus,
                 currentLrcIndex: state.currentLrcIndex,
                 initialized: state.initialized,
                 error: state.error,
@@ -491,7 +590,9 @@ const managerConfigStr = JSON.stringify({
         seek: seek,
         seekToTime: seekToTime,
         playTrackByIndex: playTrackByIndex,
-        loadTrack: loadTrack
+        loadTrack: loadTrack,
+        search: search,
+        clearSearch: clearSearch
     };
 })();
 </script>

@@ -39,6 +39,20 @@ export type MusicPlayerConfig = {
 		fallbackApis?: string[];
 	};
 
+	// 搜歌配置（基于 Meting API 的 type=search）
+	// 搜索结果会作为「临时播放队列」，点击即播，原歌单完整保留，可一键返回歌单
+	search?: {
+		// 是否启用搜索框
+		enable?: boolean;
+
+		// 搜索使用的平台，留空（""）则沿用 meting.server
+		// 注意：Meting 对部分平台不提供 search 接口，搜索失败时会自动回退到 netease 重试
+		server?: "netease" | "tencent" | "kugou" | "xiami" | "baidu" | "";
+
+		// 单次搜索返回的最大条数
+		limit?: number;
+	};
+
 	// 本地音乐配置（当 mode 为 'local' 时使用）
 	local?: {
 		playlist?: Array<{
@@ -49,4 +63,55 @@ export type MusicPlayerConfig = {
 			lrc?: string; // 歌词内容，支持 LRC 格式
 		}>;
 	};
+
+	// 3D 音乐地形可视化（/music/ 页面）配置
+	visualizer?: MusicVisualizerConfig;
+};
+
+// 可视化主题配色
+export type MusicVisualizerThemeConfig = {
+	base1: string;
+	base2: string;
+	coolCore: string;
+	coolEdge: string;
+	warmCore: string;
+	warmEdge: string;
+	rippleColor: string;
+	/** 深色波纹锚点（安静/低频时）。缺省回退到 rippleColor */
+	rippleCool?: string;
+	/** 暖色波纹锚点（明亮/高频时）。缺省回退到 warmEdge */
+	rippleWarm?: string;
+	fogColor: string;
+	glowIntensity: number;
+};
+
+// 各频段对地形高度的贡献系数
+export type MusicVisualizerHeightConfig = {
+	idle: number;
+	subBass: number;
+	bass: number;
+	lowMid: number;
+	mid: number;
+	highMid: number;
+	energy: number;
+	ripple: number;
+	rippleAccent: number;
+};
+
+export type MusicVisualizerConfig = {
+	background?: {
+		dark: string;
+		light: string;
+	};
+	camera?: {
+		position?: {
+			x: number;
+			y: number;
+			z: number;
+		};
+	};
+	autoRotate?: boolean;
+	autoRotateSpeed?: number;
+	height?: MusicVisualizerHeightConfig;
+	theme?: MusicVisualizerThemeConfig;
 };

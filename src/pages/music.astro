@@ -1,0 +1,22 @@
+---
+import MusicVisualizer from "@/components/features/music-visualizer/MusicVisualizer.svelte";
+import { siteConfig } from "@/config";
+import MainGridLayout from "@/layouts/MainGridLayout.astro";
+import "@/styles/music-visualizer.css";
+
+// 页面开关：与其他页面一致，关闭时返回 404
+if (!siteConfig.pages.music) {
+	return Astro.redirect("/404/");
+}
+
+// 与导航项「音乐可视化」（navBarConfig 的 LinkPresets.Music）保持一致
+const title = "音乐可视化";
+const description =
+	"音乐地形可视化：把正在播放的音乐变成会起伏、呼吸的 3D 地形，与站内播放器共用同一份播放状态。";
+---
+
+<MainGridLayout title={title} description={description}>
+	<div class="music-visualizer-page">
+		<MusicVisualizer client:only="svelte" />
+	</div>
+</MainGridLayout>
