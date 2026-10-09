@@ -11,6 +11,7 @@ import {
 	PianoSampleBank,
 	type SampleHit,
 } from "./sample-bank";
+import { detectChord, SCALES, scalePitchClasses } from "./theory";
 
 /* ============================================================
  * 音名 / 频率工具
@@ -322,6 +323,23 @@ let bankTotal = $state(0);
 /** 采样整体不可用（清单拿不到）时退回合成音源 */
 let bankBroken = $state(false);
 
+/** 悬停预听：鼠标停在琴键上 220ms 后极轻地试听一次（触屏没有悬停语义，不启用） */
+let previewOn = $state(false);
+/** 和弦识别：同时按下三个音以上时显示和弦名 */
+let chordOn = $state(true);
+/** 音阶指南：把调外音在琴键上压暗 */
+let scaleOn = $state(false);
+let scaleId = $state(SCALES[0].id);
+const scale = $derived(SCALES.find((s) => s.id === scaleId) ?? SCALES[0]);
+const scalePcs = $derived(new Set(scalePitchClasses(scale.root, scale.mode)));
+const chord = $derived(chordOn ? detectChord(active.map((a) => a.midi)) : null);
+
+/** 最近按下的音高（只记手动弹的），用来和曲库开头比对 */
+let recent: number[] = [];
+/** 识别出"你弹出了哪首"时的一次性提示 */
+let cheer = $state<{ title: string; songId: string } | null>(null);
+let cheerTimer: ReturnType<typeof setTimeout> | null = null;
+
 /** 生成一段指数衰减的噪声当作混响脉冲响应（同样是"合成"出来的） */
 function makeImpulse(
 	c: AudioContext,
@@ -337,6 +355,49 @@ function makeImpulse(
 		}
 	}
 	return buf;
+}
+
+/** 一段 80ms 白噪声缓存：琴槌、离键阻尼这类机械声都用它，避免每次新建缓冲 */
+let noiseBuf: AudioBuffer | null = null;
+
+function noiseBuffer(c: AudioContext): AudioBuffer {
+	if (!noiseBuf) {
+		const len = Math.floor(c.sampleRate * 0.08);
+		const buf = c.createBuffer(1, len, c.sampleRate);
+		const data = buf.getChannelData(0);
+		for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+		noiseBuf = buf;
+	}
+	return noiseBuf;
+}
+
+/**
+ * 机械噪声：一小段带通滤过的噪声脉冲。
+ * 琴槌击弦用高频（亮、短），离键阻尼用低频（闷、更轻）。
+ */
+function playThump(
+	c: AudioContext,
+	dest: AudioNode,
+	t: number,
+	level: number,
+	freq: number,
+	dur: number,
+): void {
+	if (level <= 0) return;
+	const src = c.createBufferSource();
+	src.buffer = noiseBuffer(c);
+	const band = c.createBiquadFilter();
+	band.type = "bandpass";
+	band.frequency.value = freq;
+	band.Q.value = 0.8;
+	const g = c.createGain();
+	g.gain.setValueAtTime(level, t);
+	g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+	src.connect(band);
+	band.connect(g);
+	g.connect(dest);
+	src.start(t);
+	src.stop(t + dur + 0.02);
 }
 
 function ensureAudio(): AudioContext | null {
@@ -391,12 +452,13 @@ function playSample(
 	gain: GainNode,
 	velocity: number,
 	t: number,
+	level = 1,
 ): (when: number) => void {
 	const node = c.createBufferSource();
 	node.buffer = hit.buffer;
 	// 原库按八度取样，差几个半音就用变速补回来
 	node.playbackRate.value = 2 ** (hit.shift / 12);
-	gain.gain.setValueAtTime(SAMPLE_GAIN * (0.7 + 0.3 * velocity), t);
+	gain.gain.setValueAtTime(SAMPLE_GAIN * (0.7 + 0.3 * velocity) * level, t);
 	node.connect(gain);
 	node.start(t);
 	return (when) => {
@@ -414,6 +476,7 @@ function playSynth(
 	midi: number,
 	gain: GainNode,
 	t: number,
+	level = 1,
 ): (when: number) => void {
 	const f = freqOf(midi);
 	// 低音区单独一套参数：失谐更小、滤波更暗、额外补一个低八度正弦撑"胸腔感"
@@ -452,8 +515,8 @@ function playSynth(
 
 	filter.connect(gain);
 
-	const peak = 0.22;
-	const sus = 0.13;
+	const peak = 0.22 * level;
+	const sus = 0.13 * level;
 	gain.gain.setValueAtTime(0.0001, t);
 	gain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
 	gain.gain.exponentialRampToValueAtTime(sus, t + 0.24);
@@ -485,6 +548,9 @@ function noteOn(midi: number, label: string, velocity = touch): void {
 	const gain = c.createGain();
 	gain.connect(master);
 
+	// 琴槌击弦的机械噪声：极轻的一层，让"按下"这件事更有实体感
+	playThump(c, gain, t, 0.032 * velocity, midi < 57 ? 1700 : 3200, 0.05);
+
 	const layer = bank.layerForVelocity(velocity);
 	let stop: ((when: number) => void) | null = null;
 	if (source === "sample" && bank.ready) {
@@ -499,6 +565,8 @@ function noteOn(midi: number, label: string, velocity = touch): void {
 	active = [...active, { midi, label, velocity }];
 	spawnFly(midi, label);
 	spawnSparks(midi);
+	// 只有手动弹的音参与"你弹出了哪首"的识别（曲库自动播放的标签是 ▶）
+	if (label !== "▶") rememberNote(midi);
 }
 
 /** fade 可选：滑奏换音时给一个极短淡化，避免旧音被硬切出"断"的听感 */
@@ -509,6 +577,17 @@ function release(midi: number, fade?: number): void {
 	voices.delete(midi);
 	const t = ctx.currentTime;
 	const tail = fade ?? (midi < 57 ? 0.46 : 0.3); // 低音余音长一些
+	// 离键的阻尼声：更闷更轻，直接进总线，免得被上面的淡出吃掉
+	if (master) {
+		playThump(
+			ctx,
+			master,
+			t,
+			midi < 57 ? 0.022 : 0.012,
+			midi < 57 ? 700 : 1150,
+			0.045,
+		);
+	}
 	v.gain.gain.cancelScheduledValues(t);
 	v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), t);
 	v.gain.gain.exponentialRampToValueAtTime(0.0001, t + tail);
@@ -957,6 +1036,111 @@ function releasePointerGlobal(e: PointerEvent): void {
 function releaseAllPointers(): void {
 	pointers.clear();
 	allNotesOff();
+	stopPreview(0.05);
+}
+
+/* ============================================================
+ * 悬停预听：鼠标停在琴键上 220ms，用很轻的音试听一次
+ * 触屏没有"悬停"这个动作，所以只在鼠标/触控板上生效，且默认关闭。
+ * ==========================================================*/
+let previewVoice: { gain: GainNode; stop: (when: number) => void } | null =
+	null;
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
+let previewMidi: number | null = null;
+
+function stopPreview(fade = 0.12): void {
+	if (!previewVoice || !ctx) return;
+	const { gain, stop } = previewVoice;
+	previewVoice = null;
+	const t = ctx.currentTime;
+	gain.gain.cancelScheduledValues(t);
+	gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), t);
+	gain.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+	stop(t + fade + 0.03);
+}
+
+function playPreview(midi: number): void {
+	if (!previewOn) return;
+	const c = ensureAudio();
+	if (!c || !master) return;
+	stopPreview(0.08);
+	const t = c.currentTime;
+	const gain = c.createGain();
+	gain.connect(master);
+	let stop: ((when: number) => void) | null = null;
+	const layer = bank.layerForVelocity(0.4);
+	if (source === "sample" && bank.ready) {
+		const hit = bank.pick(midi, layer);
+		// 0.16 的音量：听得见，但不打扰
+		if (hit) stop = playSample(c, hit, gain, 0.4, t, 0.16);
+	} else {
+		stop = playSynth(c, midi, gain, t, 0.16);
+	}
+	if (!stop) return;
+	previewVoice = { gain, stop };
+	// 预听只响一小下
+	window.setTimeout(() => stopPreview(), 1100);
+}
+
+/** 指针进入琴键：先按滑奏逻辑处理，再排一个预听 */
+function enterKey(e: PointerEvent, midi: number): void {
+	hoverPointer(e, midi);
+	if (!previewOn || e.pointerType === "touch" || pointers.has(e.pointerId))
+		return;
+	previewMidi = midi;
+	if (previewTimer) clearTimeout(previewTimer);
+	previewTimer = setTimeout(() => {
+		if (previewMidi === midi) playPreview(midi);
+	}, 220);
+}
+
+/** 指针离开琴键：取消待触发的预听，并收掉正在响的那一个 */
+function leaveKey(midi: number): void {
+	if (previewTimer) {
+		clearTimeout(previewTimer);
+		previewTimer = null;
+	}
+	if (previewMidi === midi) previewMidi = null;
+	stopPreview(0.1);
+}
+
+/* ============================================================
+ * 彩蛋：连着弹出某首曲子的开头，就告诉你"你弹出了哪首"
+ * ==========================================================*/
+/** 曲库每首开头的 5 个音高（忽略节奏） */
+const OPENINGS = PIANO_SONGS.map((song) => ({
+	id: song.id,
+	title: song.title,
+	pitches: parseMelody(song.melody)
+		.filter((e) => e.midi !== null)
+		.slice(0, 5)
+		.map((e) => e.midi as number),
+})).filter((o) => o.pitches.length === 5);
+
+function rememberNote(midi: number): void {
+	recent = [...recent, midi].slice(-12);
+	for (const opening of OPENINGS) {
+		const n = opening.pitches.length;
+		if (recent.length < n) return;
+		const tail = recent.slice(-n);
+		if (tail.every((m, i) => m === opening.pitches[i])) {
+			cheer = { title: opening.title, songId: opening.id };
+			if (cheerTimer) clearTimeout(cheerTimer);
+			cheerTimer = setTimeout(() => {
+				cheer = null;
+			}, 4600);
+			return;
+		}
+	}
+}
+
+/** 点彩蛋提示：打开曲库并把它放出来 */
+function playCheered(): void {
+	const song = PIANO_SONGS.find((s) => s.id === cheer?.songId);
+	cheer = null;
+	if (!song) return;
+	showLibrary = true;
+	toggleSong(song);
 }
 
 onMount(() => {
@@ -1269,6 +1453,60 @@ const overviewWindow = $derived.by(() => {
 				</div>
 				<p class="piano__hint">脉冲响应由衰减噪声现场生成</p>
 			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">悬停预听</span>
+				<div class="piano__chips">
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={previewOn}
+						onclick={() => (previewOn = !previewOn)}
+					>
+						{previewOn ? "已开启" : "已关闭"}
+					</button>
+				</div>
+				<p class="piano__hint">鼠标停在琴键上 220 毫秒，用很轻的音试听一下；触屏没有悬停，不适用</p>
+			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">乐理提示</span>
+				<div class="piano__chips">
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={chordOn}
+						onclick={() => (chordOn = !chordOn)}
+					>
+						和弦显示
+					</button>
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={scaleOn}
+						onclick={() => (scaleOn = !scaleOn)}
+					>
+						音阶指南
+					</button>
+				</div>
+				{#if scaleOn}
+					<div class="piano__chips">
+						{#each SCALES as s (s.id)}
+							<button
+								type="button"
+								class="piano__chip"
+								class:is-on={scaleId === s.id}
+								onclick={() => (scaleId = s.id)}
+							>
+								{s.name}
+							</button>
+						{/each}
+					</div>
+				{/if}
+				<p class="piano__hint">
+					按下三个音以上时在音名条右侧显示和弦名；音阶指南会把调外音压暗，随手按也不难听
+				</p>
+			</div>
 		</section>
 	{/if}
 
@@ -1361,7 +1599,21 @@ const overviewWindow = $derived.by(() => {
 				</span>
 			{/each}
 		{/if}
+		{#if chord}
+			<span class="piano__chord">{chord.label}</span>
+		{/if}
+		{#if sustain}
+			<span class="piano__sustain">SUSTAIN</span>
+		{/if}
 	</div>
+
+	<!-- 彩蛋：连着弹出某首曲子的开头时提示一下 -->
+	{#if cheer}
+		<button type="button" class="piano__cheer" onclick={playCheered}>
+			<span>你弹出了《{cheer.title}》</span>
+			<i>点这里听整首</i>
+		</button>
+	{/if}
 
 	<!-- 88 键概览条：全曲音域 + 当前可视范围 + 正在响的音 -->
 	<div class="piano__overview" aria-hidden="true">
@@ -1380,7 +1632,7 @@ const overviewWindow = $derived.by(() => {
 	</div>
 
 	<!-- 3D 舞台：键盘带透视倾角，音符从对应琴键上方弹出 -->
-	<div class="piano__stage">
+	<div class="piano__stage" class:is-sustain={sustain}>
 		<div class="piano__scroll">
 		<!-- 舞台：琴键上方的空间，落下的音符条 / 命中星芒 / 光带都在这一层 -->
 		<div class="piano__rain-area" aria-hidden="true">
@@ -1408,9 +1660,11 @@ const overviewWindow = $derived.by(() => {
 				type="button"
 				class="piano__key piano__key--white"
 				class:is-down={sounding.has(k.midi)}
+				class:is-out={scaleOn && !scalePcs.has(((k.midi % 12) + 12) % 12)}
 				style={`--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
-				onpointerenter={(e) => hoverPointer(e, k.midi)}
+				onpointerenter={(e) => enterKey(e, k.midi)}
+				onpointerleave={() => leaveKey(k.midi)}
 				onpointerup={(e) => releasePointer(e, k.midi)}
 				onpointercancel={(e) => releasePointer(e, k.midi)}
 				aria-label={noteName(k.midi)}
@@ -1424,9 +1678,11 @@ const overviewWindow = $derived.by(() => {
 				type="button"
 				class="piano__key piano__key--black"
 				class:is-down={sounding.has(k.midi)}
+				class:is-out={scaleOn && !scalePcs.has(((k.midi % 12) + 12) % 12)}
 				style={`left:${k.left}%;--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
-				onpointerenter={(e) => hoverPointer(e, k.midi)}
+				onpointerenter={(e) => enterKey(e, k.midi)}
+				onpointerleave={() => leaveKey(k.midi)}
 				onpointerup={(e) => releasePointer(e, k.midi)}
 				onpointercancel={(e) => releasePointer(e, k.midi)}
 				aria-label={noteName(k.midi)}
@@ -2574,6 +2830,89 @@ const overviewWindow = $derived.by(() => {
 		.piano__scrim,
 		.piano__settings {
 			animation: none;
+		}
+	}
+
+	/* ── 音阶指南：调外音压暗（按下的瞬间仍然照常亮起来） ── */
+	.piano__key.is-out:not(.is-down) {
+		filter: saturate(0.55) brightness(0.86);
+	}
+
+	.piano__key--white.is-out:not(.is-down) {
+		background: linear-gradient(180deg, #eae7e0 0%, #ded9d0 72%, #cfcabd 100%);
+	}
+
+	.piano__key--black.is-out:not(.is-down) {
+		background: linear-gradient(180deg, #3a332c 0%, #221d19 46%, #141110 100%);
+	}
+
+	/* ── 和弦名 / 延音指示灯 ── */
+	.piano__chord {
+		margin-left: auto;
+		padding: 4px 12px;
+		border: 1px solid rgba(232, 167, 101, 0.4);
+		border-radius: 9999px;
+		background: rgba(232, 167, 101, 0.14);
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		color: rgba(245, 214, 173, 0.95);
+		animation: piano-pop 0.18s ease;
+	}
+
+	.piano__sustain {
+		padding: 4px 10px;
+		border: 1px solid rgba(255, 255, 255, 0.18);
+		border-radius: 9999px;
+		background: rgba(255, 255, 255, 0.08);
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		color: rgba(255, 255, 255, 0.75);
+		animation: piano-pop 0.18s ease;
+	}
+
+	/* 延音踏下时：琴床光带更亮 */
+	.piano__stage.is-sustain .piano__beam {
+		box-shadow: 0 0 34px var(--piano-glow);
+		filter: brightness(1.2);
+	}
+
+	/* ── 彩蛋提示：浮在页面底部，点一下去听整首 ── */
+	.piano__cheer {
+		position: fixed;
+		left: 50%;
+		bottom: clamp(18px, 4vh, 40px);
+		z-index: 45;
+		display: inline-flex;
+		align-items: baseline;
+		gap: 8px;
+		padding: 10px 18px;
+		border: 1px solid rgba(232, 167, 101, 0.55);
+		border-radius: 9999px;
+		background: linear-gradient(140deg, rgba(242, 185, 120, 0.96), rgba(220, 138, 60, 0.92));
+		color: #2b1a0a;
+		font-size: 13px;
+		cursor: pointer;
+		box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9);
+		transform: translateX(-50%);
+		animation: piano-cheer-in 0.32s cubic-bezier(0.22, 0.68, 0.32, 1);
+	}
+
+	.piano__cheer i {
+		font-style: normal;
+		font-size: 11px;
+		opacity: 0.72;
+	}
+
+	@keyframes piano-cheer-in {
+		from {
+			opacity: 0;
+			transform: translate(-50%, 16px) scale(0.94);
+		}
+		to {
+			opacity: 1;
+			transform: translate(-50%, 0) scale(1);
 		}
 	}
 </style>
