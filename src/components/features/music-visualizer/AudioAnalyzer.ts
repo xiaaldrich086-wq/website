@@ -48,15 +48,19 @@ export interface AudioAnalyzerEvents {
 // the shared gainNode — that per-instance analyser is safe to disconnect.
 interface SharedAudioGraph {
 	audioCtx: AudioContext;
-	source: MediaElementAudioSourceNode;
+	/** 媒体元素源：可能比总线晚接入（键盘钢琴先挂上来时还没有它） */
+	source: MediaElementAudioSourceNode | null;
 	gainNode: GainNode;
 }
 
 const SHARED_GRAPH_KEY = "__fireflyAudioGraph";
 
-function getSharedAudioGraph(
-	audioEl: HTMLAudioElement,
-): SharedAudioGraph | null {
+/**
+ * 共享总线：AudioContext + 一个直通 destination 的 GainNode。
+ * 它不依赖任何媒体元素，所以键盘钢琴可以先把声音接到总线上，
+ * 音乐播放器之后再把自己的 MediaElementSource 也接进同一个 gainNode。
+ */
+function getSharedBus(): SharedAudioGraph | null {
 	const w = window as unknown as Record<string, unknown>;
 	const existing = w[SHARED_GRAPH_KEY] as SharedAudioGraph | undefined;
 	if (existing) {
@@ -73,17 +77,46 @@ function getSharedAudioGraph(
 
 	try {
 		const audioCtx = new AC();
-		const source = audioCtx.createMediaElementSource(audioEl);
 		const gainNode = audioCtx.createGain();
 		gainNode.gain.value = 1;
-		source.connect(gainNode);
 		gainNode.connect(audioCtx.destination);
-		const graph: SharedAudioGraph = { audioCtx, source, gainNode };
+		const graph: SharedAudioGraph = { audioCtx, source: null, gainNode };
 		w[SHARED_GRAPH_KEY] = graph;
 		return graph;
 	} catch (e) {
+		console.warn("AudioAnalyzer: Failed to create shared audio bus", e);
+		return null;
+	}
+}
+
+/**
+ * 外部音源的接入点（目前是键盘钢琴）：
+ * 把声音接到 `input` 上，就会和音乐播放器同走一条总线 ——
+ * 既出扬声器，也被各实例的 AnalyserNode 分析到，3D 地形于是跟着现场弹奏动。
+ */
+export function getVisualizerBus(): {
+	ctx: AudioContext;
+	input: GainNode;
+} | null {
+	const bus = getSharedBus();
+	if (!bus) return null;
+	return { ctx: bus.audioCtx, input: bus.gainNode };
+}
+
+function getSharedAudioGraph(
+	audioEl: HTMLAudioElement,
+): SharedAudioGraph | null {
+	const bus = getSharedBus();
+	if (!bus) return null;
+	if (bus.source) return bus;
+
+	try {
+		bus.source = bus.audioCtx.createMediaElementSource(audioEl);
+		bus.source.connect(bus.gainNode);
+		return bus;
+	} catch (e) {
 		console.warn(
-			"AudioAnalyzer: Failed to create shared audio graph for audio element",
+			"AudioAnalyzer: Failed to route audio element into shared bus",
 			e,
 		);
 		return null;
@@ -92,6 +125,11 @@ function getSharedAudioGraph(
 
 export class AudioAnalyzer {
 	public audioCtx: AudioContext | null = null;
+	/**
+	 * 外部音源（键盘钢琴）是否正在工作：由可视化页的键盘抽屉开关。
+	 * 打开时即使播放器暂停，也继续读频谱。
+	 */
+	public externalActive = false;
 	private analyser: AnalyserNode | null = null;
 	private audioElement: HTMLAudioElement | null = null;
 	private dataArray = new Uint8Array(512);
@@ -196,9 +234,13 @@ export class AudioAnalyzer {
 			return { ...this.smoothedData };
 		}
 
-		const isPlaying = this.audioElement
-			? !this.audioElement.paused && !this.audioElement.ended
-			: false;
+		// 外部音源（键盘钢琴）在响时，即使播放器暂停也要继续分析，
+		// 否则"只弹琴不放歌"时地形一动不动。
+		const isPlaying =
+			this.externalActive ||
+			(this.audioElement
+				? !this.audioElement.paused && !this.audioElement.ended
+				: false);
 
 		let energySum = 0;
 		let centroidNum = 0;

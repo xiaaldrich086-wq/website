@@ -737,7 +737,9 @@ html:has(.music-visualizer-page) .footer {
 
 .music-visualizer__side-panel {
 	position: fixed;
-	top: 50%;
+	/* 键盘抽屉打开时（--mv-dock-h 由 PianoDock 实测写入）整块上移一半，
+	   于是唱片与进度条重新在"剩下的可视区"里居中，不会被抽屉挡住 */
+	top: calc(50% - var(--mv-dock-h, 0px) / 2);
 	right: clamp(28px, 4.2vw, 76px);
 	z-index: 50;
 	display: flex;
@@ -748,6 +750,7 @@ html:has(.music-visualizer-page) .footer {
 	height: min(70vh, 720px);
 	color: rgba(240, 245, 255, 0.88);
 	transform: translateY(-50%);
+	transition: top 0.3s cubic-bezier(0.22, 0.68, 0.32, 1);
 }
 
 .music-visualizer__card {

@@ -3,6 +3,7 @@ import { onDestroy, onMount } from "svelte";
 import { musicPlayerConfig } from "@/config/musicConfig";
 import { AudioAnalyzer } from "./AudioAnalyzer";
 import LyricsOverlay from "./LyricsOverlay.svelte";
+import PianoDock from "./PianoDock.svelte";
 import ThreeScene from "./ThreeScene.svelte";
 import VisualizerControls from "./VisualizerControls.svelte";
 
@@ -68,6 +69,9 @@ onDestroy(() => {
 			<LyricsOverlay />
 		</div>
 	{/if}
+	<!-- 现场弹奏：键盘接到同一条音频总线上，地形跟着手指动。
+	   不放在 sceneReady 里 —— 3D 场景挂掉也不该连琴都弹不了 -->
+	<PianoDock {audioAnalyzer} />
 	<ThreeScene
 		{audioAnalyzer}
 		{backgroundColor}

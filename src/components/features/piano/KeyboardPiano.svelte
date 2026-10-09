@@ -48,6 +48,20 @@ import {
 } from "./sample-bank";
 import { detectChord, SCALES, scalePitchClasses } from "./theory";
 
+/**
+ * 嵌到别的页面时用得到的两件事：
+ * - `bus`：外部音频总线。给了就复用它的 AudioContext，并把声音接到它的输入上
+ *   —— 可视化页靠这个把现场弹奏喂给自己的 AnalyserNode（3D 地形才会跟着动）。
+ * - `compact`：精简外观，只留琴键与舞台。
+ */
+const {
+	bus = null,
+	compact = false,
+}: {
+	bus?: { ctx: AudioContext; input: AudioNode } | null;
+	compact?: boolean;
+} = $props();
+
 /* ============================================================
  * 音名 / 频率工具
  * ==========================================================*/
@@ -344,6 +358,8 @@ type Voice = { gain: GainNode; stop: (when: number) => void };
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let wet: GainNode | null = null;
+/** 总线的最后一环（压缩器）：接外部总线时用它断开自己这一段 */
+let busOut: DynamicsCompressorNode | null = null;
 const voices = new Map<number, Voice>();
 /** 延音开启时被松开的音，等延音关闭再真正释放 */
 const sustained = new Set<number>();
@@ -441,29 +457,39 @@ function ensureAudio(): AudioContext | null {
 		if (ctx.state === "suspended") void ctx.resume();
 		return ctx;
 	}
-	const Ctor: typeof AudioContext | undefined =
-		window.AudioContext ??
-		(window as unknown as { webkitAudioContext?: typeof AudioContext })
-			.webkitAudioContext;
-	if (!Ctor) return null;
+	// 给了外部总线（可视化页）就复用它：键盘的声音会汇进同一条总线，
+	// 既出扬声器，也被那边的 AnalyserNode 看见 —— 3D 地形才会跟着现场弹奏动。
+	const external = bus;
+	if (external) {
+		ctx = external.ctx;
+	} else {
+		const Ctor: typeof AudioContext | undefined =
+			window.AudioContext ??
+			(window as unknown as { webkitAudioContext?: typeof AudioContext })
+				.webkitAudioContext;
+		if (!Ctor) return null;
+		ctx = new Ctor();
+	}
+	const c = ctx;
+	if (c.state === "suspended") void c.resume();
 
-	ctx = new Ctor();
-	const comp = ctx.createDynamicsCompressor();
+	const comp = c.createDynamicsCompressor();
 	comp.threshold.value = -18;
 	comp.knee.value = 24;
 	comp.ratio.value = 6;
 	comp.attack.value = 0.004;
 	comp.release.value = 0.2;
+	busOut = comp;
 
-	master = ctx.createGain();
+	master = c.createGain();
 	master.gain.value = volume;
 
-	const dry = ctx.createGain();
+	const dry = c.createGain();
 	dry.gain.value = 1;
 
-	const verb = ctx.createConvolver();
-	verb.buffer = makeImpulse(ctx, 1.8, 2.6);
-	wet = ctx.createGain();
+	const verb = c.createConvolver();
+	verb.buffer = makeImpulse(c, 1.8, 2.6);
+	wet = c.createGain();
 	wet.gain.value = reverbOn ? 0.26 : 0;
 
 	master.connect(dry);
@@ -471,14 +497,15 @@ function ensureAudio(): AudioContext | null {
 	master.connect(verb);
 	verb.connect(wet);
 	wet.connect(comp);
-	comp.connect(ctx.destination);
+	// 外部总线接进它的输入（顺带被它的分析器看到）；自己的总线直接进输出
+	comp.connect(external ? external.input : c.destination);
 
 	// 采样要等有 ctx 才能解码；顺带把当前音域排进下载队列
-	bank.attach(ctx, (loaded) => {
+	bank.attach(c, (loaded) => {
 		bankLoaded = loaded;
 	});
 	prewarmSamples();
-	return ctx;
+	return c;
 }
 
 /** 采样：样本自带包络，这里只做起音、变调与力度补偿 */
@@ -1782,8 +1809,19 @@ onMount(() => {
 		window.removeEventListener("pointercancel", releasePointerGlobal);
 		stopPlayback();
 		allNotesOff();
-		ctx?.close();
+		if (bus) {
+			// 外部总线的 AudioContext 归别人管（音乐播放器还挂在上面），
+			// 只把自己这一段断开，绝不能 close。
+			try {
+				busOut?.disconnect();
+			} catch {
+				/* 已断开 */
+			}
+		} else {
+			ctx?.close();
+		}
 		ctx = null;
+		busOut = null;
 		bank.dispose();
 	};
 });
@@ -1835,7 +1873,11 @@ const overviewWindow = $derived.by(() => {
 });
 </script>
 
-<div class="piano" class:theme-neon={stageTheme === "neon"}>
+<div
+	class="piano"
+	class:theme-neon={stageTheme === "neon"}
+	class:piano--compact={compact}
+>
 	<!-- 顶部：标题 + 状态 + 操作 -->
 	<header class="piano__bar">
 		<div class="piano__brand">
@@ -4160,5 +4202,38 @@ const overviewWindow = $derived.by(() => {
 		.piano__key.is-miss::before {
 			animation: none;
 		}
+	}
+
+	/* ── 嵌进可视化页时的精简外观：只留舞台与琴键 ──
+	   标题、状态、录音条、音名条、88 键概览与图例都收起来，
+	   尺寸也压矮一档，好塞进底部抽屉里。 */
+	.piano--compact {
+		max-width: none;
+		gap: 10px;
+	}
+
+	.piano--compact > header,
+	.piano--compact > .piano__rec,
+	.piano--compact > .piano__readout,
+	.piano--compact > .piano__overview,
+	.piano--compact > .piano__legend {
+		display: none;
+	}
+
+	.piano--compact .piano__rain-area {
+		height: clamp(64px, 11vh, 116px);
+	}
+
+	.piano--compact .piano__keys {
+		height: clamp(104px, 17vh, 158px);
+	}
+
+	.piano--compact .piano__key-note {
+		display: none;
+	}
+
+	.piano--compact .piano__key-label {
+		bottom: 5px;
+		font-size: 9px;
 	}
 </style>
