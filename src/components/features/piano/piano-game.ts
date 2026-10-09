@@ -1,0 +1,162 @@
+/**
+ * 节奏游戏的判定与计分。
+ *
+ * 全部是纯函数 + 纯数据，和音频、DOM 无关，方便单独验证：
+ * 谱面（chart）由曲库的事件序列换成秒制，玩家按键时在"同音、未判定"的音里
+ * 找时间最近的那个，按时间差分档；超出窗口没人按的算漏。
+ */
+
+import type { PianoEvent } from "@/data/piano-songs";
+
+/** 判定窗口（秒）：完美 / 好 / 差，再往外算漏 */
+export const WINDOWS = { perfect: 0.12, good: 0.22, ok: 0.34 } as const;
+
+export type Grade = "perfect" | "good" | "ok" | "wrong" | "miss";
+
+export const GRADE_LABEL: Record<Grade, string> = {
+	perfect: "完美",
+	good: "好",
+	ok: "差",
+	wrong: "错音",
+	miss: "漏",
+};
+
+export type ChartNote = {
+	midi: number;
+	/** 应发声时刻（秒，相对曲子起点） */
+	time: number;
+	/** 持续（秒），目前只用于显示 */
+	dur: number;
+	state: "pending" | "hit" | "missed";
+	grade?: Grade;
+};
+
+/** 把曲库的事件序列换成秒制谱面 */
+export function buildChart(
+	events: PianoEvent[],
+	secondsPerBeat: number,
+): ChartNote[] {
+	const chart: ChartNote[] = [];
+	for (const ev of events) {
+		if (ev.midi === null) continue;
+		chart.push({
+			midi: ev.midi,
+			time: ev.at * secondsPerBeat,
+			dur: Math.max(0.05, ev.dur * secondsPerBeat),
+			state: "pending",
+		});
+	}
+	chart.sort((a, b) => a.time - b.time);
+	return chart;
+}
+
+/** 时间差 → 档位（超出 ok 窗口返回 miss，交给调用方决定怎么用） */
+export function judgeTiming(delta: number): Grade {
+	const d = Math.abs(delta);
+	if (d <= WINDOWS.perfect) return "perfect";
+	if (d <= WINDOWS.good) return "good";
+	if (d <= WINDOWS.ok) return "ok";
+	return "miss";
+}
+
+export type JudgeState = {
+	score: number;
+	combo: number;
+	maxCombo: number;
+	counts: Record<Grade, number>;
+};
+
+export function newJudgeState(): JudgeState {
+	return {
+		score: 0,
+		combo: 0,
+		maxCombo: 0,
+		counts: { perfect: 0, good: 0, ok: 0, wrong: 0, miss: 0 },
+	};
+}
+
+/** 单音得分：完美按当前连击加成（每 50 连击翻一倍，封顶 3 倍） */
+export function gradeScore(grade: Grade, combo: number): number {
+	switch (grade) {
+		case "perfect":
+			return Math.round(100 * (1 + Math.min(combo, 100) / 50));
+		case "good":
+			return 60;
+		case "ok":
+			return 25;
+		default:
+			return 0;
+	}
+}
+
+/** 记一次判定，返回新状态（错音与漏都会断连击） */
+export function applyGrade(state: JudgeState, grade: Grade): JudgeState {
+	const broke = grade === "wrong" || grade === "miss";
+	const combo = broke ? 0 : state.combo + 1;
+	return {
+		score: state.score + gradeScore(grade, state.combo),
+		combo,
+		maxCombo: Math.max(state.maxCombo, combo),
+		counts: { ...state.counts, [grade]: state.counts[grade] + 1 },
+	};
+}
+
+/** 准确率：完美算 1、好 0.7、差 0.4，错音与漏算 0 */
+export function accuracy(state: JudgeState): number {
+	const { perfect, good, ok, wrong, miss } = state.counts;
+	const total = perfect + good + ok + wrong + miss;
+	if (total === 0) return 1;
+	return (perfect + good * 0.7 + ok * 0.4) / total;
+}
+
+/** 结算评级 */
+export function rankOf(value: number): "S" | "A" | "B" | "C" {
+	if (value >= 0.95) return "S";
+	if (value >= 0.85) return "A";
+	if (value >= 0.7) return "B";
+	return "C";
+}
+
+/**
+ * 玩家按下某个音：在未判定的同音里找时间最近的一个。
+ * 找到就标记命中并给出档位；找不到（或最近的那个也超出窗口）算错音。
+ */
+export function resolvePress(
+	chart: ChartNote[],
+	midi: number,
+	at: number,
+): { note: ChartNote | null; grade: Grade } {
+	let best: ChartNote | null = null;
+	let bestDist = Number.POSITIVE_INFINITY;
+	for (const note of chart) {
+		if (note.state !== "pending" || note.midi !== midi) continue;
+		const dist = Math.abs(note.time - at);
+		if (dist < bestDist) {
+			bestDist = dist;
+			best = note;
+		}
+	}
+	if (!best || bestDist > WINDOWS.ok) return { note: null, grade: "wrong" };
+	const grade = judgeTiming(at - best.time);
+	best.state = "hit";
+	best.grade = grade;
+	return { note: best, grade };
+}
+
+/** 结算面板要显示的汇总 */
+export function summarize(state: JudgeState): {
+	rank: "S" | "A" | "B" | "C";
+	acc: number;
+	score: number;
+	maxCombo: number;
+	counts: Record<Grade, number>;
+} {
+	const acc = accuracy(state);
+	return {
+		rank: rankOf(acc),
+		acc,
+		score: state.score,
+		maxCombo: state.maxCombo,
+		counts: state.counts,
+	};
+}
