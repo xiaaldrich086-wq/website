@@ -737,9 +737,7 @@ html:has(.music-visualizer-page) .footer {
 
 .music-visualizer__side-panel {
 	position: fixed;
-	/* 键盘抽屉打开时（--mv-dock-h 由 PianoDock 实测写入）整块上移一半，
-	   于是唱片与进度条重新在"剩下的可视区"里居中，不会被抽屉挡住 */
-	top: calc(50% - var(--mv-dock-h, 0px) / 2);
+	top: 50%;
 	right: clamp(28px, 4.2vw, 76px);
 	z-index: 50;
 	display: flex;
@@ -750,7 +748,6 @@ html:has(.music-visualizer-page) .footer {
 	height: min(70vh, 720px);
 	color: rgba(240, 245, 255, 0.88);
 	transform: translateY(-50%);
-	transition: top 0.3s cubic-bezier(0.22, 0.68, 0.32, 1);
 }
 
 .music-visualizer__card {
@@ -2834,5 +2831,61 @@ html:has(.music-visualizer-page) .footer {
 
 	.music-visualizer__playlist-empty {
 		text-align: right;
+	}
+}
+
+/* ── 键盘抽屉（可视化页的现场弹奏）让位 ───────────────────────────────
+   抽屉高度由 PianoDock 实测写进 --mv-dock-h（没打开时不设 → 0）。
+
+   桌面端布局是「固定满屏 + 三列 grid」，让位靠三件事：
+     1. 容器底边抬起：:has(.piano-dock) 时把 bottom 顶到抽屉之上，
+        容器一矮，内部居中的歌词与右侧卡片就一起重新居中；
+     2. 行高显式写成 minmax(0, 1fr)：行仍是 auto 时会被最高的那一项撑高、
+        又从内容区顶部开始排，底部越界后正好压在抽屉上（实测差 19–43px）；
+     3. 歌词/卡片/歌单加一道用 100vh 算出来的 max-height，免得撑出容器。
+   别用 `height: min(60vh, 580px, 100%)` 这类写法 —— 百分比高度在 auto 行里
+   无法解析，整条声明会被当成非法值丢掉，卡片就不会变矮。
+
+   移动端：控件条是贴底 fixed，直接抬到抽屉之上；手机屏放不下两套内容，
+   抽屉打开时把歌词收起（那块地方本来也会被挡住）。 */
+@media (min-width: 769px) {
+	.music-visualizer__desktop-layout {
+		transition: bottom 0.3s cubic-bezier(0.22, 0.68, 0.32, 1);
+	}
+
+	/* 整块布局的底边抬到抽屉之上 —— 内部三列 grid 全是居中布局，
+	   容器一矮，歌词与右侧卡片就一起重新居中，不必逐个去挪。
+	   行高必须显式给成 1fr：行是 auto 时会被最高的那一项撑高、
+	   且从内容区顶部开始排，于是底部越界、正好压在抽屉上。 */
+	.music-visualizer:has(.piano-dock) .music-visualizer__desktop-layout {
+		bottom: var(--mv-dock-h, 0px);
+		grid-template-rows: minmax(0, 1fr);
+	}
+
+	/* 高度上限要用 100vh 显式算，不能写 100%：
+	   百分比高度在 auto 行里无法解析，`min(60vh, 580px, 100%)`
+	   会被当成非法值整条丢掉 —— 卡片就不会变矮，歌也别想唱了。 */
+	.music-visualizer:has(.piano-dock) .music-visualizer__card,
+	.music-visualizer:has(.piano-dock) .music-visualizer__playlist-view,
+	.music-visualizer:has(.piano-dock) .music-visualizer__lyrics {
+		max-height: calc(
+			100vh - clamp(96px, 12vh, 144px) - clamp(44px, 7vh, 88px) - var(
+					--mv-dock-h,
+					0px
+				) - 12px
+		);
+	}
+}
+
+@media (max-width: 768px) {
+	.music-visualizer:has(.piano-dock) .music-visualizer__side-panel {
+		bottom: calc(
+			max(64px, env(safe-area-inset-bottom) + 64px) + var(--mv-dock-h, 0px)
+		);
+		transition: bottom 0.3s cubic-bezier(0.22, 0.68, 0.32, 1);
+	}
+
+	.music-visualizer:has(.piano-dock) .music-visualizer__lyrics {
+		opacity: 0;
 	}
 }

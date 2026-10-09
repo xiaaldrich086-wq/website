@@ -2,12 +2,13 @@
 /**
  * 可视化页的键盘抽屉。
  *
- * 点右下角按钮打开后，键盘会接到可视化页的那条共享音频总线上 ——
+ * 点左下角按钮打开后，键盘会接到可视化页的那条共享音频总线上 ——
  * 于是现场弹奏既出声音，也被 3D 场景的 AnalyserNode 看见，
  * 地形的冷暖与涟漪跟着手指走，而不是跟着播放器走。
  *
  * 键盘组件是懒挂载的：不开抽屉就不会去拉那 200 多个采样文件。
  */
+import Icon from "@/components/common/Icon.svelte";
 import KeyboardPiano from "@/components/features/piano/KeyboardPiano.svelte";
 import { type AudioAnalyzer, getVisualizerBus } from "./AudioAnalyzer";
 
@@ -65,7 +66,8 @@ function toggle(): void {
 		onclick={toggle}
 		title="用键盘弹，3D 地形会跟着动"
 	>
-		🎹 用键盘弹
+		<Icon icon="material-symbols:piano" style="font-size: 17px" />
+		<span>用键盘弹</span>
 	</button>
 {/if}
 
@@ -87,9 +89,13 @@ function toggle(): void {
 <style>
 	.piano-dock__toggle {
 		position: fixed;
-		right: clamp(16px, 3vw, 40px);
-		bottom: clamp(190px, 28vh, 280px);
+		/* 左下角：右下角是「回到顶部」浮动按钮和播放控制行的地盘，容易挤在一起 */
+		left: clamp(20px, 3.5vw, 52px);
+		bottom: clamp(20px, 4.5vh, 52px);
 		z-index: 55;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
 		padding: 10px 18px;
 		border: 1px solid rgba(232, 167, 101, 0.5);
 		border-radius: 9999px;
@@ -181,6 +187,9 @@ function toggle(): void {
 
 	@media (max-width: 768px) {
 		.piano-dock__toggle {
+			/* 手机上底部整条都是播放控制，挪到顶部右侧 */
+			left: auto;
+			right: clamp(16px, 3vw, 40px);
 			bottom: auto;
 			top: clamp(84px, 12vh, 120px);
 		}
