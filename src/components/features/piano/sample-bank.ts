@@ -40,6 +40,8 @@ export class PianoSampleBank {
 	private manifest: Manifest | null = null;
 	private buffers = new Map<string, AudioBuffer>();
 	private failed = new Set<string>();
+	/** 同一个样本可能被多处同时请求（预热 + 导出 + 预听），先记下在飞的请求避免重复下载 */
+	private inflight = new Map<string, Promise<AudioBuffer | null>>();
 	private queue: string[] = [];
 	private queued = new Set<string>();
 	private running = 0;
@@ -130,29 +132,73 @@ export class PianoSampleBank {
 	}
 
 	/**
-	 * 取一个现在就能放的样本：只挑已解码的。
-	 * 同层变调（代价 = 半音数）与换层不变调（代价 = LAYER_PENALTY × 层的距离）比小。
+	 * 选样本：同层变调（代价 = 半音数）与换层不变调（代价 = LAYER_PENALTY × 层的距离）比小。
+	 * onlyCached 为真时只在已解码的样本里挑（按键路径），否则连没下载的也算（导出路径）。
 	 */
-	pick(midi: number, layer: PianoLayer): SampleHit | null {
+	private best(
+		midi: number,
+		layer: PianoLayer,
+		onlyCached: boolean,
+	): {
+		layer: PianoLayer;
+		note: number;
+		shift: number;
+		buffer: AudioBuffer | null;
+	} | null {
 		if (!this.manifest) return null;
 		const base = PIANO_LAYERS.indexOf(layer);
-		let best: SampleHit | null = null;
-		let bestCost = Number.POSITIVE_INFINITY;
+		let best: {
+			layer: PianoLayer;
+			note: number;
+			shift: number;
+			buffer: AudioBuffer | null;
+			cost: number;
+		} | null = null;
 
 		for (let i = 0; i < PIANO_LAYERS.length; i++) {
 			const candidate = PIANO_LAYERS[i];
 			const near = this.nearestIn(candidate, midi);
 			if (near === null) continue;
-			const buffer = this.buffers.get(this.keyOf(candidate, near));
-			if (!buffer) continue;
+			const buffer = this.buffers.get(this.keyOf(candidate, near)) ?? null;
+			if (onlyCached && !buffer) continue;
 			const shift = midi - near;
 			const cost = Math.abs(shift) + LAYER_PENALTY * Math.abs(i - base);
-			if (cost < bestCost) {
-				bestCost = cost;
-				best = { buffer, shift, layer: candidate, midi: near };
+			if (!best || cost < best.cost) {
+				best = { layer: candidate, note: near, shift, buffer, cost };
 			}
 		}
 		return best;
+	}
+
+	/** 取一个现在就能放的样本（只挑已解码的） */
+	pick(midi: number, layer: PianoLayer): SampleHit | null {
+		const hit = this.best(midi, layer, true);
+		if (!hit?.buffer) return null;
+		return {
+			buffer: hit.buffer,
+			shift: hit.shift,
+			layer: hit.layer,
+			midi: hit.note,
+		};
+	}
+
+	/**
+	 * 取一个样本，没缓存就现在下载解码（导出、回放前补齐用）。
+	 * 与按键路径不同：这里等得起，所以宁可多等一会儿也要拿到最合适的那一个。
+	 */
+	async ensure(midi: number, layer: PianoLayer): Promise<SampleHit | null> {
+		const cached = this.pick(midi, layer);
+		if (cached) return cached;
+		const target = this.best(midi, layer, false);
+		if (!target) return null;
+		const buffer = await this.load(this.keyOf(target.layer, target.note));
+		if (!buffer) return null;
+		return {
+			buffer,
+			shift: target.shift,
+			layer: target.layer,
+			midi: target.note,
+		};
 	}
 
 	/** 后台队列：把一批音排进下载队列（先到先得） */
@@ -185,24 +231,42 @@ export class PianoSampleBank {
 			if (key === undefined) break;
 			this.queued.delete(key);
 			this.running += 1;
-			void this.decode(key).finally(() => {
+			void this.load(key).finally(() => {
 				this.running -= 1;
 				this.pump();
 			});
 		}
 	}
 
-	private async decode(key: string): Promise<void> {
-		const ctx = this.ctx;
-		const buffer = await this.fetchBuffer(key);
-		if (!buffer || !ctx) return;
-		try {
-			const decoded = await ctx.decodeAudioData(buffer);
-			this.buffers.set(key, decoded);
-			this.onProgress?.(this.buffers.size, this.total);
-		} catch {
-			this.failed.add(key);
-		}
+	/**
+	 * 下载并解码一个样本：命中缓存或已有在飞的请求就直接复用，
+	 * 这样"预热队列"和"导出时现取"不会把同一个文件下两遍。
+	 */
+	private load(key: string): Promise<AudioBuffer | null> {
+		const cached = this.buffers.get(key);
+		if (cached) return Promise.resolve(cached);
+		const running = this.inflight.get(key);
+		if (running) return running;
+
+		const task = (async (): Promise<AudioBuffer | null> => {
+			const ctx = this.ctx;
+			const raw = await this.fetchBuffer(key);
+			if (!raw || !ctx) return null;
+			try {
+				const decoded = await ctx.decodeAudioData(raw);
+				this.buffers.set(key, decoded);
+				this.onProgress?.(this.buffers.size, this.total);
+				return decoded;
+			} catch {
+				this.failed.add(key);
+				return null;
+			}
+		})().finally(() => {
+			this.inflight.delete(key);
+		});
+
+		this.inflight.set(key, task);
+		return task;
 	}
 
 	private async fetchBuffer(key: string): Promise<ArrayBuffer | null> {
@@ -222,6 +286,7 @@ export class PianoSampleBank {
 		this.queued.clear();
 		this.buffers.clear();
 		this.failed.clear();
+		this.inflight.clear();
 		this.ctx = null;
 		this.onProgress = null;
 	}

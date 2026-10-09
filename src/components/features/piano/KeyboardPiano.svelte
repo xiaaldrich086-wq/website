@@ -7,6 +7,16 @@ import {
 	songBeats,
 } from "@/data/piano-songs";
 import {
+	decodeTake,
+	encodeTake,
+	encodeWav,
+	notesToEvents,
+	type RecordedNote,
+	secondsToBeats,
+	type Take,
+	takeBeats,
+} from "./piano-record";
+import {
 	type PianoLayer,
 	PianoSampleBank,
 	type SampleHit,
@@ -340,9 +350,10 @@ let recent: number[] = [];
 let cheer = $state<{ title: string; songId: string } | null>(null);
 let cheerTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** 生成一段指数衰减的噪声当作混响脉冲响应（同样是"合成"出来的） */
+/** 生成一段指数衰减的噪声当作混响脉冲响应（同样是"合成"出来的）。
+   参数用 BaseAudioContext：离线渲染（导出 WAV）时能照搬同一条总线 */
 function makeImpulse(
-	c: AudioContext,
+	c: BaseAudioContext,
 	seconds: number,
 	decay: number,
 ): AudioBuffer {
@@ -565,13 +576,17 @@ function noteOn(midi: number, label: string, velocity = touch): void {
 	active = [...active, { midi, label, velocity }];
 	spawnFly(midi, label);
 	spawnSparks(midi);
-	// 只有手动弹的音参与"你弹出了哪首"的识别（曲库自动播放的标签是 ▶）
-	if (label !== "▶") rememberNote(midi);
+	// 只有手动弹的音参与"你弹出了哪首"的识别与录音（曲库自动播放的标签是 ▶）
+	if (label !== "▶") {
+		rememberNote(midi);
+		recordStart(midi, velocity);
+	}
 }
 
 /** fade 可选：滑奏换音时给一个极短淡化，避免旧音被硬切出"断"的听感 */
 function release(midi: number, fade?: number): void {
 	sustained.delete(midi);
+	recordEnd(midi);
 	const v = voices.get(midi);
 	if (!v || !ctx) return;
 	voices.delete(midi);
@@ -676,12 +691,12 @@ function prewarmSamples(): void {
 	bank.prefetch(targets);
 }
 
-/** 选曲后把这首歌用到的音插到队首，播放时不会缺音 */
-function prewarmSong(song: PianoSong): void {
+/** 把一组音符用到的采样插到队首，播放时不会缺音 */
+function prewarmEvents(events: PianoEvent[]): void {
 	if (source !== "sample" || !bank.ready) return;
 	const layer = bank.layerForVelocity(touch);
 	const seen = new Set<number>();
-	for (const ev of parseMelody(song.melody)) {
+	for (const ev of events) {
 		if (ev.midi === null || seen.has(ev.midi)) continue;
 		seen.add(ev.midi);
 		bank.request(ev.midi, layer);
@@ -690,11 +705,25 @@ function prewarmSong(song: PianoSong): void {
 }
 
 /* ============================================================
- * 曲库播放：前瞻式调度 —— 每 25ms 扫一次，提前 0.6s 把音符排进去，
- * 这样 setInterval 的抖动不会让节奏不稳
+ * 播放：前瞻式调度 —— 每 25ms 扫一次，提前 0.6s 把音符排进去，
+ * 这样 setInterval 的抖动不会让节奏不稳。
+ * 曲子和录音对调度器来说是同一件事：一条 track。
  * ==========================================================*/
+/** 一条可播放的轨道 */
+type Track = {
+	/** 曲库 id；录音为 null */
+	songId: string | null;
+	title: string;
+	artist: string;
+	events: PianoEvent[];
+	/** 总长度（拍） */
+	beats: number;
+};
+
 let showLibrary = $state(false);
 let currentSongId = $state<string | null>(null);
+/** 当前载入的轨道（曲子或录音） */
+let track = $state<Track | null>(null);
 let isPlaying = $state(false);
 let songPos = $state(0);
 let tempo = $state(100);
@@ -703,34 +732,51 @@ let songStart = 0;
 let nextIndex = 0;
 let pausedBeat = 0;
 let scheduled: number[] = [];
+/** 练习：A/B 循环与下一音提示 */
+let loopA = $state(0);
+let loopB = $state(0);
+let looping = $state(false);
+let hintsOn = $state(true);
+let hintMidi = $state<number | null>(null);
 
-const currentSong = $derived(
-	PIANO_SONGS.find((s) => s.id === currentSongId) ?? null,
-);
-const currentEvents = $derived(
-	currentSong ? parseMelody(currentSong.melody) : [],
-);
-const totalBeats = $derived(currentSong ? songBeats(currentSong) : 0);
+const totalBeats = $derived(track?.beats ?? 0);
 const progress = $derived(
 	totalBeats > 0 ? Math.min(1, songPos / totalBeats) : 0,
 );
 
 function tick(): void {
-	if (!isPlaying || !currentSong) return;
+	const t = track;
+	if (!isPlaying || !t) return;
 	const spb = 60 / tempo;
 	const now = performance.now();
-	const elapsed = (now - songStart) / 1000 / spb;
+	let elapsed = (now - songStart) / 1000 / spb;
+	const events = t.events;
 
-	while (
-		nextIndex < currentEvents.length &&
-		currentEvents[nextIndex].at < elapsed + 0.6
-	) {
-		const ev = currentEvents[nextIndex];
+	// A/B 循环：越过 B 点就把时间轴整体搬回 A，连同待触发的定时器与正在响的音一起清掉
+	if (looping && loopB > loopA && elapsed > loopB) {
+		for (const id of scheduled) window.clearTimeout(id);
+		scheduled = [];
+		allNotesOff();
+		const len = loopB - loopA;
+		songStart += len * spb * 1000;
+		elapsed -= len;
+		nextIndex = 0;
+		while (nextIndex < events.length && events[nextIndex].at < loopA)
+			nextIndex += 1;
+		nextRainIndex = 0;
+		while (nextRainIndex < events.length && events[nextRainIndex].at < loopA) {
+			nextRainIndex += 1;
+		}
+	}
+
+	while (nextIndex < events.length && events[nextIndex].at < elapsed + 0.6) {
+		const ev = events[nextIndex];
 		const delay = Math.max(0, songStart + ev.at * spb * 1000 - now);
 		const id = window.setTimeout(() => {
 			if (!isPlaying) return;
 			if (ev.midi !== null) {
-				noteOn(ev.midi, "▶");
+				// 录音回放会带上当时的力度
+				noteOn(ev.midi, "▶", ev.velocity ?? touch);
 				const off = window.setTimeout(
 					() => release(ev.midi),
 					Math.max(60, ev.dur * spb * 1000),
@@ -745,18 +791,33 @@ function tick(): void {
 	// 视觉条比发声早 0.6 秒进入队列，往前 1.2 秒的音符都会先出现，
 	// 每根条的"下落时长"= 它到命中时刻的剩余时间，所以落点时间点对得上
 	while (
-		nextRainIndex < currentEvents.length &&
-		currentEvents[nextRainIndex].at < elapsed + 1.8
+		nextRainIndex < events.length &&
+		events[nextRainIndex].at < elapsed + 1.8
 	) {
-		const ev = currentEvents[nextRainIndex];
+		const ev = events[nextRainIndex];
 		nextRainIndex += 1;
 		if (ev.midi === null || ev.at < elapsed - 0.1) continue;
 		const delayMs = songStart + ev.at * spb * 1000 - now;
 		spawnRain(ev.midi, Math.max(240, delayMs));
 	}
 
+	// 下一音提示：找到第一个还没响的音，提前一点告诉自己要按哪颗键
+	if (hintsOn) {
+		let hint: number | null = null;
+		for (let i = Math.max(0, nextIndex - 12); i < events.length; i++) {
+			const ev = events[i];
+			if (ev.midi !== null && ev.at > elapsed + 0.02) {
+				hint = ev.midi;
+				break;
+			}
+		}
+		hintMidi = hint;
+	} else {
+		hintMidi = null;
+	}
+
 	songPos = elapsed;
-	if (elapsed > totalBeats + 0.6) {
+	if (!looping && elapsed > totalBeats + 0.6) {
 		stopPlayback();
 		songPos = 0;
 		pausedBeat = 0;
@@ -773,24 +834,24 @@ function stopPlayback(reset = true): void {
 	clearVisuals();
 	allNotesOff();
 	isPlaying = false;
+	hintMidi = null;
 	if (reset) {
 		songPos = 0;
 		pausedBeat = 0;
 	}
 }
 
-/** 选曲时自动把琴键音域挪到能完整覆盖这首曲子的位置（整八度挪，不改音高） */
-function fitSongToRange(song: PianoSong): void {
-	const events = parseMelody(song.melody).filter((e) => e.midi !== null);
-	if (events.length === 0) return;
+/** 播放前把琴键音域挪到能覆盖这段音乐的位置（整八度挪，不改音高） */
+function fitEventsToRange(events: PianoEvent[]): void {
 	let min = 127;
 	let max = 0;
 	for (const e of events) {
-		const m = e.midi as number;
-		if (m < min) min = m;
-		if (m > max) max = m;
+		if (e.midi === null) continue;
+		if (e.midi < min) min = e.midi;
+		if (e.midi > max) max = e.midi;
 	}
-	// 曲子比视野还宽（窄屏两八度装不下四个八度的曲子）：把曲子中点对到视野中心
+	if (min > max) return;
+	// 比视野还宽（窄屏两八度装不下四个八度的曲子）：把中点对到视野中心
 	if (max - min > span) {
 		const center = Math.round((min + max) / 2);
 		const snapped = Math.floor((center - span / 2) / 12) * 12;
@@ -801,24 +862,41 @@ function fitSongToRange(song: PianoSong): void {
 	while (min < baseMidi && baseMidi > MIN_BASE) baseMidi -= 12;
 }
 
-function play(song: PianoSong, from = 0): void {
-	const events = parseMelody(song.melody);
+/** 载入并播放一条轨道（曲子或录音） */
+function playTrack(next: Track, from = 0): void {
 	stopPlayback(false);
-	currentSongId = song.id;
-	fitSongToRange(song);
-	prewarmSong(song);
+	track = next;
+	currentSongId = next.songId;
+	fitEventsToRange(next.events);
+	prewarmEvents(next.events);
 	const spb = 60 / tempo;
 	songStart = performance.now() - from * spb * 1000;
 	nextIndex = 0;
-	while (nextIndex < events.length && events[nextIndex].at < from)
+	while (nextIndex < next.events.length && next.events[nextIndex].at < from) {
 		nextIndex += 1;
+	}
 	nextRainIndex = 0;
-	while (nextRainIndex < events.length && events[nextRainIndex].at < from)
+	while (
+		nextRainIndex < next.events.length &&
+		next.events[nextRainIndex].at < from
+	) {
 		nextRainIndex += 1;
+	}
 	songPos = from;
 	isPlaying = true;
 	if (!playTimer) playTimer = setInterval(tick, 25);
 	tick();
+}
+
+/** 曲库的曲子 → 轨道 */
+function songTrack(song: PianoSong): Track {
+	return {
+		songId: song.id,
+		title: song.title,
+		artist: song.artist,
+		events: parseMelody(song.melody),
+		beats: songBeats(song),
+	};
 }
 
 function pausePlayback(): void {
@@ -827,16 +905,294 @@ function pausePlayback(): void {
 	stopPlayback(false);
 }
 
+/** 继续播放当前轨道 */
+function resumeTrack(): void {
+	if (!track) return;
+	playTrack(track, pausedBeat >= totalBeats ? 0 : pausedBeat);
+}
+
 /** 点曲库：同一首则播放/暂停切换，换曲则从头开始；开始播了就把曲库收起来，好看见琴键 */
 function toggleSong(song: PianoSong): void {
-	if (currentSongId === song.id) {
+	if (track?.songId === song.id) {
 		if (isPlaying) pausePlayback();
-		else play(song, pausedBeat >= totalBeats ? 0 : pausedBeat);
+		else resumeTrack();
 		return;
 	}
 	pausedBeat = 0;
-	play(song, 0);
+	clearLoop();
+	playTrack(songTrack(song), 0);
 	showLibrary = false;
+}
+
+/* ── 练习：A/B 循环与下一音提示 ── */
+function setLoopA(): void {
+	loopA = Math.max(0, Math.min(songPos, totalBeats));
+	if (loopB <= loopA) loopB = Math.min(totalBeats, loopA + 4);
+	looping = loopB > loopA;
+}
+
+function setLoopB(): void {
+	loopB = Math.max(loopA + 0.5, Math.min(songPos, totalBeats));
+	looping = loopB > loopA;
+}
+
+function clearLoop(): void {
+	loopA = 0;
+	loopB = 0;
+	looping = false;
+}
+
+/* ============================================================
+ * 录音 / 回放 / 导出 / 分享
+ * 录下来的音存成「拍 + 音高 + 时长 + 力度」，于是回放能直接复用上面的调度器，
+ * 导出则把同一条音频总线在 OfflineAudioContext 里重搭一遍。
+ * ==========================================================*/
+let recording = $state(false);
+let recCount = $state(0);
+let recSeconds = $state(0);
+/** 最近一次录完的演奏 */
+let take = $state<Take | null>(null);
+/** 录音/导出/分享共用的一行状态文案 */
+let recStatus = $state<string | null>(null);
+let recNotes: RecordedNote[] = [];
+let recStart = 0;
+let recTimer: ReturnType<typeof setInterval> | null = null;
+/** 正在按、还没松开的音：松开时回填时长 */
+const openNotes = new Map<number, RecordedNote>();
+
+const takeLabel = $derived(
+	take
+		? `${take.notes.length} 个音 · ${Math.round(takeBeats(take.notes))} 拍`
+		: "",
+);
+
+function clearStatusLater(): void {
+	window.setTimeout(() => {
+		recStatus = null;
+	}, 3600);
+}
+
+function startRecording(): void {
+	stopPlayback();
+	recNotes = [];
+	openNotes.clear();
+	recCount = 0;
+	recSeconds = 0;
+	recStart = performance.now();
+	recording = true;
+	recTimer = setInterval(() => {
+		recSeconds = Math.round((performance.now() - recStart) / 100) / 10;
+	}, 200);
+}
+
+function stopRecording(): void {
+	if (!recording) return;
+	recording = false;
+	if (recTimer) {
+		clearInterval(recTimer);
+		recTimer = null;
+	}
+	const end = secondsToBeats((performance.now() - recStart) / 1000, tempo);
+	for (const note of openNotes.values()) {
+		note.dur = Math.max(0.1, end - note.at);
+	}
+	openNotes.clear();
+	take = recNotes.length > 0 ? { notes: recNotes, tempo } : null;
+	recStatus = take ? `录下 ${take.notes.length} 个音` : "没录到音，再试一次";
+	clearStatusLater();
+}
+
+function toggleRecord(): void {
+	if (recording) stopRecording();
+	else startRecording();
+}
+
+/** 起音时记一笔（只在录音中，且不是曲库自动播放） */
+function recordStart(midi: number, velocity: number): void {
+	if (!recording) return;
+	const at = secondsToBeats((performance.now() - recStart) / 1000, tempo);
+	const note: RecordedNote = { at, dur: 0.3, midi, velocity };
+	recNotes.push(note);
+	openNotes.set(midi, note);
+	recCount = recNotes.length;
+}
+
+/** 松键时回填时长 */
+function recordEnd(midi: number): void {
+	const note = openNotes.get(midi);
+	if (!note) return;
+	openNotes.delete(midi);
+	const end = secondsToBeats((performance.now() - recStart) / 1000, tempo);
+	note.dur = Math.max(0.1, end - note.at);
+}
+
+/** 录音 → 轨道 */
+function takeTrack(): Track | null {
+	if (!take || take.notes.length === 0) return null;
+	return {
+		songId: null,
+		title: "我的演奏",
+		artist: takeLabel,
+		events: notesToEvents(take.notes),
+		beats: takeBeats(take.notes),
+	};
+}
+
+function playTake(): void {
+	const next = takeTrack();
+	if (!next || !take) return;
+	// 还原录制时的速度，节奏才不会跑
+	tempo = take.tempo;
+	playTrack(next, 0);
+}
+
+/**
+ * 离线渲染成 WAV：把实时那条总线（干声 + 混响 → 压缩器）在 OfflineAudioContext 里
+ * 原样重建一遍，再逐音排进去。样本先经 bank.ensure 补齐，缺样本时用合成音兜底。
+ */
+async function renderTakeWav(next: Track): Promise<Blob | null> {
+	const c = ensureAudio();
+	if (!c) return null;
+	const spb = 60 / tempo;
+	const seconds = next.beats * spb + 2.6; // 留出尾音与混响
+	const off = new OfflineAudioContext(
+		2,
+		Math.ceil(seconds * c.sampleRate),
+		c.sampleRate,
+	);
+
+	const master = off.createGain();
+	master.gain.value = volume;
+	const comp = off.createDynamicsCompressor();
+	comp.threshold.value = -18;
+	comp.knee.value = 24;
+	comp.ratio.value = 6;
+	comp.attack.value = 0.004;
+	comp.release.value = 0.2;
+	const dry = off.createGain();
+	dry.gain.value = 1;
+	const verb = off.createConvolver();
+	verb.buffer = makeImpulse(off, 1.8, 2.6);
+	const wet = off.createGain();
+	wet.gain.value = reverbOn ? 0.26 : 0;
+	master.connect(dry);
+	dry.connect(comp);
+	master.connect(verb);
+	verb.connect(wet);
+	wet.connect(comp);
+	comp.connect(off.destination);
+
+	const notes = next.events.filter((e) => e.midi !== null);
+	let done = 0;
+	for (const ev of notes) {
+		const midi = ev.midi as number;
+		const velocity = ev.velocity ?? touch;
+		const at = Math.max(0, ev.at * spb);
+		const rel = at + Math.max(0.08, ev.dur * spb);
+		const tail = midi < 57 ? 0.46 : 0.3;
+		const gain = off.createGain();
+		gain.connect(master);
+
+		const hit =
+			source === "sample" && bank.ready
+				? await bank.ensure(midi, bank.layerForVelocity(velocity))
+				: null;
+		done += 1;
+		recStatus = `取样本 ${done}/${notes.length}`;
+
+		if (hit) {
+			const node = off.createBufferSource();
+			node.buffer = hit.buffer;
+			node.playbackRate.value = 2 ** (hit.shift / 12);
+			const level = SAMPLE_GAIN * (0.7 + 0.3 * velocity);
+			gain.gain.setValueAtTime(level, at);
+			gain.gain.setValueAtTime(level, rel);
+			gain.gain.exponentialRampToValueAtTime(0.0001, rel + tail);
+			node.connect(gain);
+			node.start(at);
+			node.stop(rel + tail + 0.04);
+		} else {
+			// 兜底：两个微失谐振荡器 + 低通包络（离线版）
+			const f = freqOf(midi);
+			const filter = off.createBiquadFilter();
+			filter.type = "lowpass";
+			filter.frequency.setValueAtTime(Math.min(12000, f * 6), at);
+			filter.frequency.exponentialRampToValueAtTime(
+				Math.max(160, f * 2.4),
+				at + 0.7,
+			);
+			const oscs: [OscillatorType, number, number][] = [
+				["triangle", 0, 0.72],
+				["sine", 7, 0.42],
+			];
+			for (const [type, detune, level] of oscs) {
+				const osc = off.createOscillator();
+				osc.type = type;
+				osc.frequency.value = f;
+				osc.detune.value = detune;
+				const g = off.createGain();
+				g.gain.value = level * 0.9 * velocity;
+				osc.connect(g);
+				g.connect(filter);
+				osc.start(at);
+				osc.stop(rel + tail + 0.04);
+			}
+			filter.connect(gain);
+			const peak = 0.22 * (0.7 + 0.3 * velocity);
+			gain.gain.setValueAtTime(0.0001, at);
+			gain.gain.exponentialRampToValueAtTime(peak, at + 0.012);
+			gain.gain.exponentialRampToValueAtTime(peak * 0.6, at + 0.24);
+			gain.gain.setValueAtTime(peak * 0.6, rel);
+			gain.gain.exponentialRampToValueAtTime(0.0001, rel + tail);
+		}
+	}
+
+	recStatus = "正在渲染…";
+	const rendered = await off.startRendering();
+	return encodeWav(rendered);
+}
+
+async function exportTake(): Promise<void> {
+	const next = takeTrack();
+	if (!next) return;
+	recStatus = "准备导出…";
+	try {
+		const blob = await renderTakeWav(next);
+		if (!blob) {
+			recStatus = "渲染失败，先弹几个音试试";
+			clearStatusLater();
+			return;
+		}
+		const url = URL.createObjectURL(blob);
+		const link = document.createElement("a");
+		const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+		link.href = url;
+		link.download = `键盘钢琴-${stamp}.wav`;
+		link.click();
+		URL.revokeObjectURL(url);
+		recStatus = `已导出 WAV（${Math.round(blob.size / 1024)} KB）`;
+	} catch {
+		recStatus = "导出失败";
+	}
+	clearStatusLater();
+}
+
+async function shareTake(): Promise<void> {
+	if (!take) return;
+	const hash = encodeTake(take);
+	if (!hash) {
+		recStatus = "这段太长，链接塞不下，请改用导出 WAV";
+		clearStatusLater();
+		return;
+	}
+	try {
+		await navigator.clipboard.writeText(`${location.origin}/piano/${hash}`);
+		recStatus = "分享链接已复制";
+	} catch {
+		location.hash = hash;
+		recStatus = "链接已写进地址栏";
+	}
+	clearStatusLater();
 }
 
 /* ============================================================
@@ -1153,6 +1509,17 @@ onMount(() => {
 		prewarmSamples();
 	})();
 
+	// 分享链接：/piano/#r=… → 载入对方的演奏（不自动播放，等用户点「回放」）
+	if (location.hash.startsWith("#r=")) {
+		const shared = decodeTake(location.hash);
+		if (shared) {
+			take = shared;
+			tempo = shared.tempo;
+			recStatus = "已载入分享的演奏，点「回放」试听";
+			clearStatusLater();
+		}
+	}
+
 	window.addEventListener("keydown", onKeyDown);
 	window.addEventListener("keyup", onKeyUp);
 	window.addEventListener("blur", releaseAllPointers);
@@ -1275,6 +1642,29 @@ const overviewWindow = $derived.by(() => {
 			<a class="piano__btn piano__btn--ghost" href="/music/">音乐可视化 →</a>
 		</div>
 	</header>
+
+	<!-- 录音条：录自己弹的，回放 / 导出 WAV / 复制分享链接 -->
+	<div class="piano__rec">
+		<button
+			type="button"
+			class="piano__btn piano__btn--rec"
+			class:is-rec={recording}
+			onclick={toggleRecord}
+		>
+			{recording ? "■ 停止录音" : "● 录音"}
+		</button>
+		{#if recording}
+			<span class="piano__rec-live">● {recSeconds.toFixed(1)}s · {recCount} 个音</span>
+		{:else if take}
+			<span class="piano__rec-info">{takeLabel}</span>
+			<button type="button" class="piano__btn" onclick={playTake}>回放</button>
+			<button type="button" class="piano__btn" onclick={exportTake}>导出 WAV</button>
+			<button type="button" class="piano__btn" onclick={shareTake}>分享链接</button>
+		{/if}
+		{#if recStatus}
+			<span class="piano__rec-status">{recStatus}</span>
+		{/if}
+	</div>
 
 	<!-- 设置面板 -->
 	{#if showSettings}
@@ -1507,6 +1897,37 @@ const overviewWindow = $derived.by(() => {
 					按下三个音以上时在音名条右侧显示和弦名；音阶指南会把调外音压暗，随手按也不难听
 				</p>
 			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">练习</span>
+				<div class="piano__chips">
+					<button type="button" class="piano__chip" onclick={setLoopA}>设 A 点</button>
+					<button type="button" class="piano__chip" onclick={setLoopB}>设 B 点</button>
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={looping}
+						onclick={() => (looping = !looping)}
+						disabled={loopB <= loopA}
+					>
+						A/B 循环
+					</button>
+					<button type="button" class="piano__chip" onclick={clearLoop}>清除</button>
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={hintsOn}
+						onclick={() => (hintsOn = !hintsOn)}
+					>
+						下一音提示
+					</button>
+				</div>
+				<p class="piano__hint">
+					{loopB > loopA
+						? `循环区间：${loopA.toFixed(1)} → ${loopB.toFixed(1)} 拍`
+						: "播放或暂停时点「设 A 点 / 设 B 点」框出一段反复练，降速不会变调"}
+				</p>
+			</div>
 		</section>
 	{/if}
 
@@ -1548,26 +1969,29 @@ const overviewWindow = $derived.by(() => {
 		</section>
 	{/if}
 
-	<!-- 播放条 -->
-	{#if currentSong}
+	<!-- 播放条：曲子和自己的录音共用同一条轨道 -->
+	{#if track}
 		<div class="piano__player">
 			<div class="piano__player-info">
-				<b>{currentSong.title}</b>
-				<span>{currentSong.artist}</span>
+				<b>{track.title}</b>
+				<span>{track.artist}</span>
 			</div>
 			<div class="piano__player-ctrl">
 				<button
 					type="button"
 					class="piano__btn piano__btn--gold"
-					onclick={() =>
-						isPlaying
-							? pausePlayback()
-							: play(currentSong, pausedBeat >= totalBeats ? 0 : pausedBeat)}
+					onclick={() => (isPlaying ? pausePlayback() : resumeTrack())}
 				>
 					{isPlaying ? "暂停" : "继续"}
 				</button>
 				<button type="button" class="piano__btn" onclick={() => stopPlayback()}>停止</button>
 			</div>
+			{#if looping && loopB > loopA}
+				<span class="piano__loop-tag">循环 {loopA.toFixed(1)} – {loopB.toFixed(1)} 拍</span>
+			{/if}
+			{#if hintsOn && hintMidi !== null}
+				<span class="piano__next">下一个音 <b>{noteName(hintMidi)}</b></span>
+			{/if}
 			<label class="piano__player-tempo">
 				<span>速度</span>
 				<input
@@ -1661,6 +2085,7 @@ const overviewWindow = $derived.by(() => {
 				class="piano__key piano__key--white"
 				class:is-down={sounding.has(k.midi)}
 				class:is-out={scaleOn && !scalePcs.has(((k.midi % 12) + 12) % 12)}
+				class:is-hint={hintsOn && hintMidi === k.midi}
 				style={`--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
 				onpointerenter={(e) => enterKey(e, k.midi)}
@@ -1679,6 +2104,7 @@ const overviewWindow = $derived.by(() => {
 				class="piano__key piano__key--black"
 				class:is-down={sounding.has(k.midi)}
 				class:is-out={scaleOn && !scalePcs.has(((k.midi % 12) + 12) % 12)}
+				class:is-hint={hintsOn && hintMidi === k.midi}
 				style={`left:${k.left}%;--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
 				onpointerenter={(e) => enterKey(e, k.midi)}
@@ -2913,6 +3339,100 @@ const overviewWindow = $derived.by(() => {
 		to {
 			opacity: 1;
 			transform: translate(-50%, 0) scale(1);
+		}
+	}
+
+	/* ── 录音条 ── */
+	.piano__rec {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+		padding: 8px 12px;
+		border: 1px solid rgba(255, 255, 255, 0.08);
+		border-radius: 14px;
+		background: rgba(255, 255, 255, 0.03);
+	}
+
+	.piano__btn--rec {
+		border-color: rgba(255, 120, 100, 0.35);
+	}
+
+	.piano__btn--rec.is-rec {
+		border-color: rgba(255, 96, 80, 0.85);
+		background: rgba(255, 96, 80, 0.22);
+		color: #fff;
+		animation: rec-pulse 1.2s ease-in-out infinite;
+	}
+
+	@keyframes rec-pulse {
+		0%,
+		100% {
+			box-shadow: 0 0 0 0 rgba(255, 96, 80, 0.5);
+		}
+		50% {
+			box-shadow: 0 0 0 6px rgba(255, 96, 80, 0);
+		}
+	}
+
+	.piano__rec-live {
+		font-size: 12px;
+		font-weight: 600;
+		color: rgba(255, 130, 110, 0.95);
+	}
+
+	.piano__rec-info {
+		font-size: 12px;
+		color: rgba(255, 255, 255, 0.6);
+	}
+
+	.piano__rec-status {
+		margin-left: auto;
+		font-size: 11px;
+		color: rgba(240, 196, 143, 0.9);
+		animation: piano-pop 0.2s ease;
+	}
+
+	/* ── 练习：循环标记、下一音提示 ── */
+	.piano__loop-tag,
+	.piano__next {
+		padding: 4px 10px;
+		border: 1px solid rgba(232, 167, 101, 0.35);
+		border-radius: 9999px;
+		font-size: 11px;
+		color: rgba(255, 255, 255, 0.8);
+	}
+
+	.piano__next b {
+		font-size: 12px;
+		color: rgba(245, 214, 173, 0.98);
+	}
+
+	/* 下一个该弹的音：在琴键上轻轻呼吸 */
+	.piano__key.is-hint::before {
+		content: "";
+		position: absolute;
+		inset: 2px;
+		border: 2px solid var(--piano-accent);
+		border-radius: 6px;
+		pointer-events: none;
+		animation: hint-breathe 1.1s ease-in-out infinite;
+	}
+
+	@keyframes hint-breathe {
+		0%,
+		100% {
+			opacity: 0.35;
+		}
+		50% {
+			opacity: 0.95;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.piano__btn--rec.is-rec,
+		.piano__key.is-hint::before {
+			animation: none;
 		}
 	}
 </style>

@@ -33,6 +33,8 @@ export type PianoEvent = {
 	dur: number;
 	/** null 表示休止 */
 	midi: number | null;
+	/** 力度 0–1；不写就跟随当前力度设置。录音回放会带上自己的力度 */
+	velocity?: number;
 };
 
 export const PIANO_SONGS: PianoSong[] = [
@@ -225,7 +227,15 @@ export const PIANO_SONGS: PianoSong[] = [
 /* ============================================================
  * 解析
  * ==========================================================*/
-const SEMITONE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const SEMITONE: Record<string, number> = {
+	C: 0,
+	D: 2,
+	E: 4,
+	F: 5,
+	G: 7,
+	A: 9,
+	B: 11,
+};
 
 /** "C4" / "Bb4" / "F#5" → MIDI 音高；r（休止）返回 null */
 export function tokenToMidi(token: string): number | null {
@@ -268,5 +278,7 @@ export function parseMelody(melody: string): PianoEvent[] {
 /** 曲子的总长度（拍） */
 export function songBeats(song: PianoSong): number {
 	const events = parseMelody(song.melody);
-	return events.length ? events[events.length - 1].at + events[events.length - 1].dur : 0;
+	return events.length
+		? events[events.length - 1].at + events[events.length - 1].dur
+		: 0;
 }
