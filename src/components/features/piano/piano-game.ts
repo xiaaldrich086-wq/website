@@ -9,7 +9,28 @@
 import type { PianoEvent } from "@/data/piano-songs";
 
 /** 判定窗口（秒）：完美 / 好 / 差，再往外算漏 */
-export const WINDOWS = { perfect: 0.12, good: 0.22, ok: 0.34 } as const;
+export type Windows = { perfect: number; good: number; ok: number };
+
+export type WindowPreset = "loose" | "normal" | "strict";
+
+/** 三档判定窗口：新手用宽松，熟手可以收紧 */
+export const WINDOW_PRESETS: Record<WindowPreset, Windows> = {
+	loose: { perfect: 0.18, good: 0.3, ok: 0.45 },
+	normal: { perfect: 0.12, good: 0.22, ok: 0.34 },
+	strict: { perfect: 0.08, good: 0.15, ok: 0.24 },
+};
+
+export const WINDOW_LABEL: Record<WindowPreset, string> = {
+	loose: "宽松",
+	normal: "标准",
+	strict: "严格",
+};
+
+/** 由松到严，界面按这个顺序排 */
+export const WINDOW_ORDER: WindowPreset[] = ["loose", "normal", "strict"];
+
+/** 默认窗口 */
+export const WINDOWS: Windows = WINDOW_PRESETS.normal;
 
 export type Grade = "perfect" | "good" | "ok" | "wrong" | "miss";
 
@@ -51,11 +72,11 @@ export function buildChart(
 }
 
 /** 时间差 → 档位（超出 ok 窗口返回 miss，交给调用方决定怎么用） */
-export function judgeTiming(delta: number): Grade {
+export function judgeTiming(delta: number, windows: Windows = WINDOWS): Grade {
 	const d = Math.abs(delta);
-	if (d <= WINDOWS.perfect) return "perfect";
-	if (d <= WINDOWS.good) return "good";
-	if (d <= WINDOWS.ok) return "ok";
+	if (d <= windows.perfect) return "perfect";
+	if (d <= windows.good) return "good";
+	if (d <= windows.ok) return "ok";
 	return "miss";
 }
 
@@ -125,6 +146,7 @@ export function resolvePress(
 	chart: ChartNote[],
 	midi: number,
 	at: number,
+	windows: Windows = WINDOWS,
 ): { note: ChartNote | null; grade: Grade } {
 	let best: ChartNote | null = null;
 	let bestDist = Number.POSITIVE_INFINITY;
@@ -136,11 +158,33 @@ export function resolvePress(
 			best = note;
 		}
 	}
-	if (!best || bestDist > WINDOWS.ok) return { note: null, grade: "wrong" };
-	const grade = judgeTiming(at - best.time);
+	if (!best || bestDist > windows.ok) return { note: null, grade: "wrong" };
+	const grade = judgeTiming(at - best.time, windows);
 	best.state = "hit";
 	best.grade = grade;
 	return { note: best, grade };
+}
+
+export type Difficulty = { stars: 1 | 2 | 3; density: number };
+
+/**
+ * 难度：按音符密度（音 / 秒）粗分三档。
+ * 用的是曲子自己的速度，所以"快的简单曲"和"慢的复杂曲"不会互相错判。
+ */
+export function difficultyOf(
+	events: PianoEvent[],
+	secondsPerBeat: number,
+): Difficulty {
+	let notes = 0;
+	let end = 0;
+	for (const ev of events) {
+		if (ev.midi !== null) notes += 1;
+		end = Math.max(end, ev.at + ev.dur);
+	}
+	const seconds = Math.max(0.001, end * secondsPerBeat);
+	const density = notes / seconds;
+	const stars: 1 | 2 | 3 = density < 1.2 ? 1 : density < 2 ? 2 : 3;
+	return { stars, density };
 }
 
 /** 结算面板要显示的汇总 */
