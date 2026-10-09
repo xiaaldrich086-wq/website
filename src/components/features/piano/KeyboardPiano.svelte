@@ -164,8 +164,10 @@ const SCHEMES: Scheme[] = [
 /* ============================================================
  * 状态
  * ==========================================================*/
-/** 琴键总音域：4 个八度（含顶端 C，共 49 键） */
-const RANGE = 48;
+/** 完整视野：4 个八度（含顶端 C，共 49 键） */
+const FULL_SPAN = 48;
+/** 窄屏视野：2 个八度 —— 四个八度硬塞进手机，每个键只剩十来像素，根本按不准 */
+const MINI_SPAN = 24;
 /** 每个键位层覆盖两个八度 */
 const LAYER_SPAN = 24;
 const LAYERS = 2;
@@ -177,13 +179,25 @@ let schemeId = $state("standard");
 let baseMidi = $state(24); // C1（默认展示四个八度 C1–C5）
 /** 当前键位层：0 = 低两个八度，1 = 高两个八度 */
 let layer = $state(0);
+/**
+ * 视野宽度（半音数）：桌面四个八度，窄屏两个八度，设置里可以切。
+ * 只决定"看得到多少键"，键位映射、换层与移调都不受影响。
+ */
+let span = $state(
+	typeof window !== "undefined" &&
+		window.matchMedia("(max-width: 768px)").matches
+		? MINI_SPAN
+		: FULL_SPAN,
+);
 let volume = $state(0.75);
 let wave = $state<"triangle" | "sawtooth" | "square" | "sine">("triangle");
 let reverbOn = $state(true);
 let sustain = $state(false);
 let showSettings = $state(false);
-/** 当前按下的音：midi + 来源键位标签 */
-let active = $state<{ midi: number; label: string }[]>([]);
+/** 当前按下的音：midi + 来源键位标签 + 力度（0–1），力度决定按键发光与星芒大小 */
+let active = $state<{ midi: number; label: string; velocity: number }[]>([]);
+/** 按音高索引的发声表：模板里查力度、判断高亮都是 O(1) */
+const sounding = $derived(new Map(active.map((a) => [a.midi, a])));
 /** 弹奏时从琴键上飞出的音符，id 用于到时移除 */
 let flying = $state<{ id: number; name: string; label: string; x: number }[]>(
 	[],
@@ -197,7 +211,7 @@ const currentScheme = $derived(
 /** 白键（含其在白键序列中的下标，用于给黑键定位） */
 const whiteKeys = $derived.by(() => {
 	const out: { midi: number; index: number }[] = [];
-	for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
+	for (let m = baseMidi; m <= baseMidi + span; m++) {
 		if (WHITE_SEMITONES.includes(((m % 12) + 12) % 12))
 			out.push({ midi: m, index: out.length });
 	}
@@ -209,7 +223,7 @@ const blackKeys = $derived.by(() => {
 	const whites = whiteKeys;
 	const out: { midi: number; left: number }[] = [];
 	if (whites.length === 0) return out;
-	for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
+	for (let m = baseMidi; m <= baseMidi + span; m++) {
 		const semi = ((m % 12) + 12) % 12;
 		if (!BLACK_SEMITONES.includes(semi)) continue;
 		// 锚在它左边最近的白键右侧缝隙上
@@ -238,7 +252,7 @@ function labelFor(midi: number): string {
 const isActive = (midi: number): boolean => active.some((a) => a.midi === midi);
 const isC = (midi: number): boolean => midi % 12 === 0;
 const octaveLabel = $derived(
-	`${noteName(baseMidi)} – ${noteName(baseMidi + RANGE)}`,
+	`${noteName(baseMidi)} – ${noteName(baseMidi + span)}`,
 );
 const layerLabel = $derived(`${noteName(layerStart)} 起`);
 
@@ -482,18 +496,19 @@ function noteOn(midi: number, label: string, velocity = touch): void {
 	if (!stop) stop = playSynth(c, midi, gain, t);
 
 	voices.set(midi, { gain, stop });
-	active = [...active, { midi, label }];
+	active = [...active, { midi, label, velocity }];
 	spawnFly(midi, label);
 	spawnSparks(midi);
 }
 
-function release(midi: number): void {
+/** fade 可选：滑奏换音时给一个极短淡化，避免旧音被硬切出"断"的听感 */
+function release(midi: number, fade?: number): void {
 	sustained.delete(midi);
 	const v = voices.get(midi);
 	if (!v || !ctx) return;
 	voices.delete(midi);
 	const t = ctx.currentTime;
-	const tail = midi < 57 ? 0.46 : 0.3; // 低音余音长一些
+	const tail = fade ?? (midi < 57 ? 0.46 : 0.3); // 低音余音长一些
 	v.gain.gain.cancelScheduledValues(t);
 	v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), t);
 	v.gain.gain.exponentialRampToValueAtTime(0.0001, t + tail);
@@ -537,6 +552,14 @@ function shiftOctave(delta: number): void {
 	prewarmSamples();
 }
 
+/** 切换视野宽度：窄屏两个八度更好按，桌面四个八度更够用 */
+function setSpan(next: number): void {
+	if (next === span) return;
+	allNotesOff();
+	span = next;
+	prewarmSamples();
+}
+
 function setVolume(v: number): void {
 	volume = v;
 	if (master && ctx) master.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
@@ -568,7 +591,7 @@ function prewarmSamples(): void {
 	if (source !== "sample" || !bank.ready) return;
 	const layer = bank.layerForVelocity(touch);
 	const targets: { midi: number; layer: PianoLayer }[] = [];
-	for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
+	for (let m = baseMidi; m <= baseMidi + span; m++) {
 		targets.push({ midi: m, layer });
 	}
 	bank.prefetch(targets);
@@ -688,7 +711,14 @@ function fitSongToRange(song: PianoSong): void {
 		if (m < min) min = m;
 		if (m > max) max = m;
 	}
-	while (max > baseMidi + RANGE && baseMidi < MAX_BASE) baseMidi += 12;
+	// 曲子比视野还宽（窄屏两八度装不下四个八度的曲子）：把曲子中点对到视野中心
+	if (max - min > span) {
+		const center = Math.round((min + max) / 2);
+		const snapped = Math.floor((center - span / 2) / 12) * 12;
+		baseMidi = Math.min(MAX_BASE, Math.max(MIN_BASE, snapped));
+		return;
+	}
+	while (max > baseMidi + span && baseMidi < MAX_BASE) baseMidi += 12;
 	while (min < baseMidi && baseMidi > MIN_BASE) baseMidi -= 12;
 }
 
@@ -876,9 +906,13 @@ function onKeyUp(e: KeyboardEvent): void {
 }
 
 /* ============================================================
- * 鼠标 / 触摸输入（支持按住滑奏）
+ * 鼠标 / 触摸输入
+ * 每根手指（pointerId）单独记住自己按的是哪个音。之前用一个全局布尔，
+ * 结果多指和弦会被掐断——抬起任意一根手指就把所有音关掉。
+ * 滑奏只在"同一根手指移到了别的键"时才触发。
  * ==========================================================*/
-let pointerDown = false;
+/** pointerId → 正在按的音高 */
+const pointers = new Map<number, number>();
 
 /** 鼠标/触摸的力度：点在琴键靠下的位置更响（和真钢琴的手感一致） */
 function pointerVelocity(e: PointerEvent): number {
@@ -891,26 +925,37 @@ function pointerVelocity(e: PointerEvent): number {
 function pressPointer(e: PointerEvent, midi: number): void {
 	e.preventDefault();
 	// 不使用 setPointerCapture：否则 pointerenter 不会派发到别的琴键上滑奏会失效
-	pointerDown = true;
+	pointers.set(e.pointerId, midi);
 	noteOn(midi, labelFor(midi) || "指针", pointerVelocity(e));
 }
 
 function hoverPointer(e: PointerEvent, midi: number): void {
-	if (!pointerDown) return;
-	// 滑奏：换音就关掉旧音
-	release(midi);
+	const current = pointers.get(e.pointerId);
+	if (current === undefined || current === midi) return;
+	// 滑奏：上一根手指按住的音快速淡掉（14ms 交叉淡化，不是硬切），再起新音
+	release(current, 0.014);
+	pointers.set(e.pointerId, midi);
 	noteOn(midi, labelFor(midi) || "指针", pointerVelocity(e));
 }
 
 function releasePointer(e: PointerEvent, midi: number): void {
 	e.preventDefault();
-	pointerDown = false;
-	noteOff(midi);
+	const current = pointers.get(e.pointerId);
+	pointers.delete(e.pointerId);
+	noteOff(current ?? midi);
 }
 
-function releasePointerGlobal(): void {
-	if (!pointerDown) return;
-	pointerDown = false;
+/** 指针在窗口外抬起、或被系统取消时，只放掉这一根手指对应的音 */
+function releasePointerGlobal(e: PointerEvent): void {
+	const current = pointers.get(e.pointerId);
+	if (current === undefined) return;
+	pointers.delete(e.pointerId);
+	noteOff(current);
+}
+
+/** 失焦：全部停掉并清空手指追踪 */
+function releaseAllPointers(): void {
+	pointers.clear();
 	allNotesOff();
 }
 
@@ -926,13 +971,15 @@ onMount(() => {
 
 	window.addEventListener("keydown", onKeyDown);
 	window.addEventListener("keyup", onKeyUp);
-	window.addEventListener("blur", allNotesOff);
+	window.addEventListener("blur", releaseAllPointers);
 	window.addEventListener("pointerup", releasePointerGlobal);
+	window.addEventListener("pointercancel", releasePointerGlobal);
 	return () => {
 		window.removeEventListener("keydown", onKeyDown);
 		window.removeEventListener("keyup", onKeyUp);
-		window.removeEventListener("blur", allNotesOff);
+		window.removeEventListener("blur", releaseAllPointers);
 		window.removeEventListener("pointerup", releasePointerGlobal);
+		window.removeEventListener("pointercancel", releasePointerGlobal);
 		stopPlayback();
 		allNotesOff();
 		ctx?.close();
@@ -982,7 +1029,7 @@ function overviewX(midi: number): number {
 
 const overviewWindow = $derived.by(() => {
 	const left = overviewX(baseMidi);
-	const right = overviewX(baseMidi + RANGE);
+	const right = overviewX(baseMidi + span);
 	if (left < 0 || right < 0) return { left: 0, width: 100 };
 	return { left, width: Math.max(2, right - left) };
 });
@@ -993,7 +1040,10 @@ const overviewWindow = $derived.by(() => {
 	<header class="piano__bar">
 		<div class="piano__brand">
 			<h1>键盘钢琴</h1>
-			<p>电脑键盘直接弹 · 4 个八度 · 24 复音 · 曲库 {PIANO_SONGS.length} 首 · 施坦威采样</p>
+			<p>
+				电脑键盘直接弹 · {span === MINI_SPAN ? "两个" : "四个"}八度 · 24 复音 · 曲库 {PIANO_SONGS.length}
+				首 · 施坦威采样
+			</p>
 		</div>
 
 		<div class="piano__meters">
@@ -1044,6 +1094,12 @@ const overviewWindow = $derived.by(() => {
 
 	<!-- 设置面板 -->
 	{#if showSettings}
+		<button
+			type="button"
+			class="piano__scrim"
+			aria-label="关闭设置"
+			onclick={() => (showSettings = false)}
+		></button>
 		<section class="piano__settings">
 			<div class="piano__field">
 				<span class="piano__label">音源</span>
@@ -1090,6 +1146,29 @@ const overviewWindow = $derived.by(() => {
 					{/each}
 				</div>
 				<p class="piano__hint">{currentScheme.desc}</p>
+			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">视野</span>
+				<div class="piano__chips">
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={span === MINI_SPAN}
+						onclick={() => setSpan(MINI_SPAN)}
+					>
+						两个八度
+					</button>
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={span === FULL_SPAN}
+						onclick={() => setSpan(FULL_SPAN)}
+					>
+						四个八度
+					</button>
+				</div>
+				<p class="piano__hint">窄屏默认两个八度，每个键更宽更好按；换层 [ ] 与移调 ↑ ↓ 不受影响</p>
 			</div>
 
 			<div class="piano__field">
@@ -1324,11 +1403,12 @@ const overviewWindow = $derived.by(() => {
 			</div>
 		</div>
 		<div class="piano__keys" style={`--white-count:${whiteKeys.length}`}>
-		{#each whiteKeys as k (k.midi)}
+		{#each whiteKeys as k, i (k.midi)}
 			<button
 				type="button"
 				class="piano__key piano__key--white"
-				class:is-down={isActive(k.midi)}
+				class:is-down={sounding.has(k.midi)}
+				style={`--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
 				onpointerenter={(e) => hoverPointer(e, k.midi)}
 				onpointerup={(e) => releasePointer(e, k.midi)}
@@ -1339,12 +1419,12 @@ const overviewWindow = $derived.by(() => {
 				<span class="piano__key-label">{labelFor(k.midi)}</span>
 			</button>
 		{/each}
-		{#each blackKeys as k (k.midi)}
+		{#each blackKeys as k, i (k.midi)}
 			<button
 				type="button"
 				class="piano__key piano__key--black"
-				class:is-down={isActive(k.midi)}
-				style={`left:${k.left}%`}
+				class:is-down={sounding.has(k.midi)}
+				style={`left:${k.left}%;--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
 				onpointerenter={(e) => hoverPointer(e, k.midi)}
 				onpointerup={(e) => releasePointer(e, k.midi)}
@@ -1623,8 +1703,8 @@ const overviewWindow = $derived.by(() => {
 		position: relative;
 		display: flex;
 		height: clamp(150px, 25vh, 230px);
-		/* 28 个白键，窄屏时靠横向滚动保证每键 ≥ 30px 还能按得下 */
-		min-width: 860px;
+		/* 每个白键至少 30px（触摸目标下限），键多到放不下时靠横向滚动 */
+		min-width: calc(var(--white-count, 15) * 30px + 8px);
 		padding: 10px 4px 4px;
 		/* 黑键宽度按白键数量换算：真实钢琴黑键约等于白键宽度的 58% */
 		--white-count: 29;
@@ -1646,10 +1726,31 @@ const overviewWindow = $derived.by(() => {
 		border: none;
 		cursor: pointer;
 		transform-style: preserve-3d;
+		/* 入场：琴键按顺序落下。用 translate 而不是 transform，
+		   免得和键体的 translateZ 抬升打架 */
+		animation: piano-key-in 0.42s cubic-bezier(0.22, 0.68, 0.32, 1) both;
+		animation-delay: calc(var(--i, 0) * 14ms);
 		transition:
 			background-color 0.12s ease,
 			transform 0.09s ease,
-			box-shadow 0.14s ease;
+			box-shadow 0.14s ease,
+			filter 0.12s ease;
+	}
+
+	.piano__key:focus-visible {
+		outline: 2px solid var(--piano-accent);
+		outline-offset: 2px;
+	}
+
+	@keyframes piano-key-in {
+		from {
+			opacity: 0;
+			translate: 0 -16px;
+		}
+		to {
+			opacity: 1;
+			translate: 0 0;
+		}
 	}
 
 	.piano__key--white {
@@ -1657,24 +1758,53 @@ const overviewWindow = $derived.by(() => {
 		min-width: 0;
 		margin-right: 2px;
 		border-radius: 0 0 8px 8px;
-		background: linear-gradient(180deg, #fdfbf6 0%, #f1ece0 74%, #e2dbcb 100%);
-		/* 0 8px 0 画出键体下沿的厚度 */
+		/* 四停靠渐变换出象牙质感：顶部亮、中部温润、靠近下沿转灰 */
+		background: linear-gradient(
+			180deg,
+			#fffdf8 0%,
+			#f7f2e8 12%,
+			#efe9dc 72%,
+			#ded6c4 100%
+		);
+		/* 0 8px 0 画出键体下沿的厚度；inset 右侧一条细线分开相邻键 */
 		box-shadow:
+			inset -1px 0 0 rgba(122, 101, 74, 0.16),
+			inset 0 1px 0 rgba(255, 255, 255, 0.9),
 			0 8px 0 #bdb09a,
 			0 12px 14px -8px rgba(0, 0, 0, 0.6);
 		transform: translateZ(10px);
 	}
 
+	/* 顶部高光条：让白键看起来是"立起来的象牙"，而不是一块平面 */
+	.piano__key--white::after {
+		content: "";
+		position: absolute;
+		inset: 0 0 auto 0;
+		height: 3px;
+		border-radius: 0 0 3px 3px;
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+		pointer-events: none;
+	}
+
 	.piano__key--white:hover {
-		background: linear-gradient(180deg, #fff8ec 0%, #f6ecdb 100%);
+		background: linear-gradient(
+			180deg,
+			#fffdf8 0%,
+			#fbf5ea 12%,
+			#f6efdf 72%,
+			#e3dbc9 100%
+		);
 	}
 
 	.piano__key--white.is-down {
 		background: linear-gradient(180deg, #f7c98a 0%, #e09a4c 100%);
+		/* 力度直接看得见：越大光晕越大越亮，键体也压得越低 */
 		box-shadow:
 			0 2px 0 #a9712f,
-			0 4px 10px -6px rgba(0, 0, 0, 0.6);
-		transform: translateZ(2px);
+			0 4px 10px -6px rgba(0, 0, 0, 0.6),
+			0 0 calc(8px + var(--vel, 1) * 26px) var(--piano-glow);
+		filter: brightness(calc(0.93 + var(--vel, 1) * 0.17));
+		transform: translateZ(calc(2px - var(--vel, 1) * 1.5px));
 	}
 
 	.piano__key--black {
@@ -1684,8 +1814,10 @@ const overviewWindow = $derived.by(() => {
 		width: calc(58% / var(--white-count, 15));
 		height: 62%;
 		border-radius: 0 0 6px 6px;
-		background: linear-gradient(180deg, #453c33 0%, #1b1613 100%);
+		background: linear-gradient(180deg, #4c4238 0%, #2a2320 46%, #17130f 100%);
 		box-shadow:
+			inset 0 1px 0 rgba(255, 255, 255, 0.16),
+			inset 0 -2px 4px rgba(0, 0, 0, 0.5),
 			0 8px 0 #0d0a08,
 			0 14px 16px -8px rgba(0, 0, 0, 0.7);
 		/* 黑键抬得更高，形成立体的琴键高低差 */
@@ -1693,14 +1825,27 @@ const overviewWindow = $derived.by(() => {
 		z-index: 2;
 	}
 
+	/* 黑键顶部的磨砂高光 */
+	.piano__key--black::after {
+		content: "";
+		position: absolute;
+		inset: 0 0 auto 0;
+		height: 42%;
+		border-radius: inherit;
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0));
+		pointer-events: none;
+	}
+
 	.piano__key--black:hover {
-		background: linear-gradient(180deg, #564b40 0%, #241d18 100%);
+		background: linear-gradient(180deg, #5b5045 0%, #2f2723 46%, #1a1611 100%);
 	}
 
 	.piano__key--black.is-down {
-		background: linear-gradient(180deg, #e8a765 0%, #a9712f 100%);
-		box-shadow: 0 2px 0 #7d5322;
-		transform: translateX(-50%) translateZ(14px);
+		background: linear-gradient(180deg, var(--piano-on-1) 0%, var(--piano-on-2) 100%);
+		box-shadow:
+			0 2px 0 #7d5322,
+			0 0 calc(8px + var(--vel, 1) * 26px) var(--piano-glow);
+		transform: translateX(-50%) translateZ(calc(14px - var(--vel, 1) * 1.5px));
 	}
 
 	.piano__key-label {
@@ -2298,6 +2443,136 @@ const overviewWindow = $derived.by(() => {
 		.piano__chip,
 		.piano__note {
 			transition: none;
+			animation: none;
+		}
+	}
+
+	/* ── 设置抽屉遮罩：只在窄屏显示，点一下收起面板 ── */
+	.piano__scrim {
+		display: none;
+		position: fixed;
+		inset: 0;
+		z-index: 39;
+		padding: 0;
+		border: none;
+		background: rgba(0, 0, 0, 0.52);
+		cursor: pointer;
+		animation: piano-fade-in 0.2s ease;
+	}
+
+	@keyframes piano-fade-in {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
+	/* ── 琴键倒影 ──
+	   只让滚动容器自身反射一层柔光，比复制一份琴键 DOM 便宜得多；
+	   Firefox 不支持 -webkit-box-reflect，会直接忽略。 */
+	@media (min-width: 900px) {
+		.piano__scroll {
+			-webkit-box-reflect: below 10px
+				linear-gradient(transparent 58%, rgba(255, 255, 255, 0.18));
+		}
+	}
+
+	/* ── 移动端：设置面板变成底部抽屉 ── */
+	@media (max-width: 768px) {
+		.piano__scrim {
+			display: block;
+		}
+
+		.piano__settings {
+			position: fixed;
+			inset: auto 0 0 0;
+			z-index: 40;
+			grid-template-columns: 1fr;
+			max-height: 62vh;
+			margin: 0;
+			padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+			border-bottom: none;
+			border-radius: 18px 18px 0 0;
+			background: linear-gradient(180deg, rgba(30, 21, 14, 0.98), rgba(16, 11, 7, 0.99));
+			backdrop-filter: blur(14px);
+			box-shadow: 0 -18px 44px -22px rgba(0, 0, 0, 0.95);
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			animation: piano-drawer-up 0.3s cubic-bezier(0.22, 0.68, 0.32, 1);
+		}
+
+		/* 抽屉顶部的抓手条 */
+		.piano__settings::before {
+			content: "";
+			position: sticky;
+			top: 0;
+			display: block;
+			width: 44px;
+			height: 4px;
+			margin: -4px auto 4px;
+			border-radius: 9999px;
+			background: rgba(255, 255, 255, 0.22);
+			grid-column: 1 / -1;
+		}
+
+		.piano__keys {
+			/* 两个八度时每键更宽；28px 是触屏能稳稳按住的宽度 */
+			min-width: calc(var(--white-count, 15) * 28px + 8px);
+		}
+
+		/* 操作按钮在窄屏挤成两行很难看，改成一行横滑 */
+		.piano__actions {
+			width: 100%;
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			padding-bottom: 4px;
+			scrollbar-width: none;
+		}
+
+		.piano__actions::-webkit-scrollbar {
+			display: none;
+		}
+
+		.piano__actions .piano__btn {
+			flex: 0 0 auto;
+			white-space: nowrap;
+		}
+	}
+
+	@keyframes piano-drawer-up {
+		from {
+			transform: translateY(100%);
+			opacity: 0.4;
+		}
+		to {
+			transform: translateY(0);
+			opacity: 1;
+		}
+	}
+
+	/* ── 横屏手机：舞台让位给琴键，曲库横排 ── */
+	@media (orientation: landscape) and (max-height: 560px) {
+		.piano__rain-area {
+			height: 84px;
+		}
+
+		.piano__keys {
+			height: clamp(110px, 34vh, 150px);
+		}
+
+		.piano__songs {
+			grid-auto-flow: column;
+			grid-auto-columns: minmax(200px, 1fr);
+			grid-template-columns: none;
+			overflow-x: auto;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.piano__scrim,
+		.piano__settings {
 			animation: none;
 		}
 	}
