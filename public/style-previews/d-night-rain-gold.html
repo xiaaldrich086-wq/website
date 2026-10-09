@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风格 D · 夜雨蓝金（深夜蓝 + 暖光）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#0a1220;color:#e8eef5}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+nav{position:sticky;top:0;background:rgba(10,18,32,.78);backdrop-filter:blur(14px);border-bottom:1px solid rgba(224,164,114,.14);z-index:10}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:56px}
+.logo{font-weight:700;color:#f0c48f}
+.logo b{display:inline-block;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe3ba,#e0a472);vertical-align:-5px;margin-right:8px;box-shadow:0 0 16px rgba(224,164,114,.75)}
+.menu{display:flex;gap:6px;font-size:14px}
+.menu a{padding:6px 14px;border-radius:999px;color:#8ba3b8}
+.menu a.on{background:rgba(224,164,114,.16);color:#f0c48f;box-shadow:inset 0 0 0 1px rgba(224,164,114,.35)}
+.banner{margin:22px auto 0;max-width:1080px;height:320px;border-radius:18px;position:relative;overflow:hidden;background:
+radial-gradient(38% 52% at 76% 74%,rgba(255,201,137,.55) 0%,rgba(224,164,114,.22) 45%,transparent 70%),
+radial-gradient(80% 110% at 15% 10%,#123152 0%,transparent 60%),
+linear-gradient(165deg,#0b1a2e 0%,#081322 60%,#0a1626 100%);
+border:1px solid rgba(224,164,114,.2);color:#f2f7fb;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 26px 70px -32px rgba(20,60,110,.9)}
+.banner::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(104deg,transparent 0 7px,rgba(170,205,235,.045) 7px 8px);pointer-events:none}
+.banner h1{font-size:56px;letter-spacing:10px;text-shadow:0 0 30px rgba(240,196,143,.5),0 0 60px rgba(90,150,200,.35);position:relative;z-index:1}
+.banner p{margin-top:14px;font-size:17px;color:#b8cad9;position:relative;z-index:1}
+.banner .links{margin-top:22px;display:flex;gap:12px;position:relative;z-index:1}
+.banner .links span{font-size:13px;padding:6px 16px;border:1px solid rgba(224,164,114,.5);border-radius:999px;color:#f0c48f}
+.layout{display:grid;grid-template-columns:1fr 300px;gap:22px;margin:26px auto}
+.card{background:linear-gradient(180deg,rgba(16,28,46,.92),rgba(12,21,36,.92));border:1px solid rgba(139,163,184,.14);border-radius:14px;padding:18px 20px;box-shadow:0 12px 34px -22px rgba(0,0,0,.95)}
+.post{display:flex;gap:18px;margin-bottom:16px}
+.post .cover{width:190px;height:120px;border-radius:10px;flex:none;position:relative;overflow:hidden;background:linear-gradient(150deg,#173252,#0d1f36)}
+.post .cover::after{content:"";position:absolute;inset:0;background:radial-gradient(55% 65% at 72% 76%,rgba(224,164,114,.55),transparent 72%)}
+.post h3{font-size:17px;margin-bottom:8px;color:#eef4fa}
+.post h3:hover{color:#f0c48f}
+.post .meta{font-size:12px;color:#6f879c;margin-bottom:8px}
+.post p{font-size:13px;color:#a9bdcf;line-height:1.7}
+.tags{margin-top:10px;display:flex;gap:6px}
+.tags i{font-style:normal;font-size:11px;background:rgba(224,164,114,.13);color:#f0c48f;padding:3px 10px;border-radius:999px}
+.profile{text-align:center;padding:24px 20px}
+.avatar{width:78px;height:78px;border-radius:50%;margin:0 auto 12px;background:radial-gradient(circle at 36% 30%,#ffe8c8,#c98a52);box-shadow:0 0 26px rgba(224,164,114,.5),0 0 0 1px rgba(224,164,114,.35)}
+.profile h4{font-size:16px;color:#eef4fa}
+.profile small{color:#8ba3b8;font-size:12px;display:block;margin-top:6px}
+.profile .ics{margin-top:12px;display:flex;justify-content:center;gap:10px}
+.profile .ics s{width:30px;height:30px;border-radius:50%;background:rgba(139,163,184,.12);display:grid;place-items:center;font-size:12px;color:#a9bdcf;text-decoration:none}
+.side h5{font-size:13px;color:#8ba3b8;font-weight:600;margin-bottom:12px}
+.side .cloud{display:flex;flex-wrap:wrap;gap:8px}
+.side .cloud s{background:rgba(139,163,184,.1);border-radius:999px;padding:4px 12px;font-size:12px;color:#a9bdcf;text-decoration:none}
+footer{text-align:center;color:#63798d;font-size:12px;padding:30px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="logo"><b></b>幻想变现</div>
+  <div class="menu"><a class="on">首页</a><a>归档</a><a>音乐可视化</a><a>关于</a></div>
+</div></nav>
+
+<header class="banner">
+  <h1>幻想变现</h1>
+  <p>雨停之后，地形开始呼吸</p>
+  <div class="links"><span>音乐可视化</span><span>RSS</span></div>
+</header>
+
+<div class="wrap layout">
+  <main>
+    <article class="card post">
+      <div class="cover"></div>
+      <div>
+        <h3>用 Three.js 把一首歌变成地形</h3>
+        <div class="meta">2026-09-16 · 音乐可视化</div>
+        <p>把频谱拆成六段，各自对应地形的一个高度维度；安静时是水青，激烈时泛起暖橙。记录这套映射的设计过程。</p>
+        <div class="tags"><i>Three.js</i><i>音频</i></div>
+      </div>
+    </article>
+    <article class="card post">
+      <div class="cover"></div>
+      <div>
+        <h3>键盘钢琴：从零开始的设计笔记</h3>
+        <div class="meta">2026-09-14 · 交互</div>
+        <p>电脑键盘映射琴键，按键发声、地形随之涟漪。为什么选择采样音色，以及按键高亮的那些细节。</p>
+        <div class="tags"><i>Web Audio</i><i>交互</i></div>
+      </div>
+    </article>
+    <article class="card post">
+      <div class="cover"></div>
+      <div>
+        <h3>把幻想做成现实的第 1 周</h3>
+        <div class="meta">2026-09-10 · 随笔</div>
+        <p>不需要观众，但需要完成。这周给站换了名字、换了色、换了壁纸，也第一次让它跑在了自己的服务器上。</p>
+        <div class="tags"><i>随笔</i></div>
+      </div>
+    </article>
+  </main>
+
+  <aside>
+    <div class="card profile">
+      <div class="avatar"></div>
+      <h4>幻想变现</h4>
+      <small>幻想正在变现中。</small>
+      <div class="ics"><s>RSS</s><s>Mail</s><s>Git</s></div>
+    </div>
+    <div class="card side" style="margin-top:16px">
+      <h5>标签云</h5>
+      <div class="cloud"><s>Three.js</s><s>音乐</s><s>随笔</s><s>键盘钢琴</s><s>Astro</s></div>
+    </div>
+  </aside>
+</div>
+<footer>© 2026 幻想变现 · 风格参考 D：夜雨蓝金（深夜蓝 + 暖光）</footer>
+</body>
+</html>

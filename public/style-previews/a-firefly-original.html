@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风格 A · Firefly 原版（青绿）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#f2f4f6;color:#1f2937}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+nav{position:sticky;top:0;background:rgba(255,255,255,.85);backdrop-filter:blur(10px);border-bottom:1px solid #e5e9ee;z-index:10}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:56px}
+.logo{font-weight:700;color:#2ba58c}
+.logo b{display:inline-block;width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#2ba58c,#7ed4c0);vertical-align:-5px;margin-right:8px}
+.menu{display:flex;gap:6px;font-size:14px}
+.menu a{padding:6px 14px;border-radius:999px}
+.menu a.on{background:#2ba58c;color:#fff}
+.banner{margin:22px auto 0;max-width:1080px;height:300px;border-radius:18px;position:relative;overflow:hidden;background:
+radial-gradient(120% 160% at 15% 20%,#bdf0e2 0%,transparent 55%),
+linear-gradient(150deg,#8fd9c5,#3fb59a 55%,#217a67);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 18px 40px -18px rgba(43,165,140,.5)}
+.banner h1{font-size:56px;letter-spacing:6px;text-shadow:0 4px 20px rgba(0,0,0,.18)}
+.banner p{margin-top:14px;font-size:17px;opacity:.95}
+.banner .links{margin-top:22px;display:flex;gap:12px}
+.banner .links span{font-size:13px;padding:6px 16px;border:1px solid rgba(255,255,255,.65);border-radius:999px}
+.layout{display:grid;grid-template-columns:1fr 300px;gap:22px;margin:26px auto}
+.card{background:#fff;border-radius:14px;padding:18px 20px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+.post{display:flex;gap:18px;margin-bottom:16px}
+.post .cover{width:190px;height:120px;border-radius:10px;flex:none;background:linear-gradient(135deg,#c9f2e8,#69c9b2)}
+.post h3{font-size:17px;margin-bottom:8px}
+.post h3:hover{color:#2ba58c}
+.post .meta{font-size:12px;color:#8b95a3;margin-bottom:8px}
+.post p{font-size:13px;color:#5b6675;line-height:1.7}
+.tags{margin-top:10px;display:flex;gap:6px}
+.tags i{font-style:normal;font-size:11px;background:#e6f7f1;color:#2ba58c;padding:3px 10px;border-radius:999px}
+.profile{text-align:center;padding:24px 20px}
+.avatar{width:78px;height:78px;border-radius:50%;margin:0 auto 12px;background:linear-gradient(135deg,#8fd9c5,#2ba58c)}
+.profile h4{font-size:16px}
+.profile small{color:#8b95a3;font-size:12px;display:block;margin-top:6px}
+.profile .ics{margin-top:12px;display:flex;justify-content:center;gap:10px}
+.profile .ics s{width:30px;height:30px;border-radius:50%;background:#eef1f4;display:grid;place-items:center;font-size:12px;color:#7c8794;text-decoration:none}
+.side h5{font-size:13px;color:#8b95a3;font-weight:600;margin-bottom:12px}
+.side .cloud{display:flex;flex-wrap:wrap;gap:8px}
+.side .cloud s{background:#eef1f4;border-radius:999px;padding:4px 12px;font-size:12px;color:#5b6675;text-decoration:none}
+footer{text-align:center;color:#9aa4b0;font-size:12px;padding:30px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="logo"><b></b>幻想变现</div>
+  <div class="menu"><a class="on">首页</a><a>归档</a><a>音乐可视化</a><a>关于</a></div>
+</div></nav>
+
+<header class="banner">
+  <h1>幻想变现</h1>
+  <p>把幻想，一点一点做成现实</p>
+  <div class="links"><span>音乐可视化</span><span>RSS</span></div>
+</header>
+
+<div class="wrap layout">
+  <main>
+    <article class="card post">
+      <div class="cover"></div>
+      <div>
+        <h3>用 Three.js 把一首歌变成地形</h3>
+        <div class="meta">2026-09-16 · 音乐可视化</div>
+        <p>把频谱拆成六段，各自对应地形的一个高度维度；安静时是水青，激烈时泛起暖橙。记录这套映射的设计过程。</p>
+        <div class="tags"><i>Three.js</i><i>音频</i></div>
+      </div>
+    </article>
+    <article class="card post">
+      <div class="cover" style="background:linear-gradient(135deg,#d6f4ec,#8fd0be)"></div>
+      <div>
+        <h3>键盘钢琴：从零开始的设计笔记</h3>
+        <div class="meta">2026-09-14 · 交互</div>
+        <p>电脑键盘映射琴键，按键发声、地形随之涟漪。为什么选择采样音色，以及按键高亮的那些细节。</p>
+        <div class="tags"><i>Web Audio</i><i>交互</i></div>
+      </div>
+    </article>
+    <article class="card post">
+      <div class="cover" style="background:linear-gradient(135deg,#e8f6f1,#5cc0a5)"></div>
+      <div>
+        <h3>把幻想做成现实的第 1 周</h3>
+        <div class="meta">2026-09-10 · 随笔</div>
+        <p>不需要观众，但需要完成。这周给站换了名字、换了色、换了壁纸，也第一次让它跑在了自己的服务器上。</p>
+        <div class="tags"><i>随笔</i></div>
+      </div>
+    </article>
+  </main>
+
+  <aside>
+    <div class="card profile">
+      <div class="avatar"></div>
+      <h4>幻想变现</h4>
+      <small>幻想正在变现中。</small>
+      <div class="ics"><s>RSS</s><s>Mail</s><s>Git</s></div>
+    </div>
+    <div class="card side" style="margin-top:16px">
+      <h5>标签云</h5>
+      <div class="cloud"><s>Three.js</s><s>音乐</s><s>随笔</s><s>键盘钢琴</s><s>Astro</s></div>
+    </div>
+  </aside>
+</div>
+<footer>© 2026 幻想变现 · 风格参考 A：Firefly 原版青绿</footer>
+</body>
+</html>

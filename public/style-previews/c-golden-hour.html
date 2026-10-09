@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风格 C · 黄金时刻（暖橙黄昏）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#171310;color:#f2e7d8}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+nav{position:sticky;top:0;background:rgba(23,19,16,.82);backdrop-filter:blur(12px);border-bottom:1px solid rgba(232,167,101,.16);z-index:10}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:56px}
+.logo{font-weight:700;color:#ecb377;font-family:"Songti SC","STSong","Noto Serif SC",serif;letter-spacing:2px}
+.logo b{display:inline-block;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffd9a0,#e8862f);vertical-align:-5px;margin-right:9px;box-shadow:0 0 16px rgba(236,179,119,.8)}
+.menu{display:flex;gap:6px;font-size:14px}
+.menu a{padding:6px 14px;border-radius:999px;color:#c8ab8d}
+.menu a.on{background:rgba(232,167,101,.18);color:#f3c994;box-shadow:inset 0 0 0 1px rgba(236,179,119,.35)}
+.banner{margin:22px auto 0;max-width:1080px;height:320px;border-radius:18px;position:relative;overflow:hidden;background:
+radial-gradient(46% 58% at 50% 100%,rgba(255,196,120,.85) 0%,rgba(255,160,70,.35) 40%,transparent 70%),
+linear-gradient(180deg,#241813 0%,#3c2416 42%,#7a431f 68%,#d98a3f 88%,#f0b46b 100%);
+border:1px solid rgba(236,179,119,.22);color:#fff5e8;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 24px 60px -28px rgba(217,138,63,.65)}
+.banner::after{content:"";position:absolute;left:50%;bottom:34px;width:110px;height:110px;border-radius:50%;transform:translateX(-50%);background:radial-gradient(circle at 45% 40%,#fff3d8,#ffcb82 55%,rgba(255,180,90,.0) 72%);filter:blur(1px);opacity:.9;pointer-events:none}
+.banner h1{font-size:58px;letter-spacing:12px;font-family:"Songti SC","STSong","Noto Serif SC",serif;text-shadow:0 4px 30px rgba(122,67,31,.8);position:relative;z-index:1}
+.banner p{margin-top:16px;font-size:17px;color:#ffe9cc;position:relative;z-index:1;letter-spacing:1px}
+.banner .links{margin-top:24px;display:flex;gap:12px;position:relative;z-index:1}
+.banner .links span{font-size:13px;padding:6px 16px;border:1px solid rgba(255,233,204,.55);border-radius:999px;color:#fff3e0}
+.layout{display:grid;grid-template-columns:1fr 300px;gap:22px;margin:26px auto}
+.card{background:linear-gradient(180deg,#211a14,#1a140f);border:1px solid rgba(232,167,101,.16);border-radius:14px;padding:18px 20px;box-shadow:0 10px 30px -20px rgba(0,0,0,.9)}
+.post{display:flex;gap:18px;margin-bottom:16px}
+.post .cover{width:190px;height:120px;border-radius:10px;flex:none;background:linear-gradient(160deg,#f7d9a8,#e8934a 60%,#b05c22)}
+.post .cover.g2{background:linear-gradient(160deg,#ffe6bd,#efa451 55%,#c97a33)}
+.post .cover.g3{background:linear-gradient(160deg,#efc48e,#c97a33 60%,#7a431f)}
+.post h3{font-size:17px;margin-bottom:8px;color:#f7ead9;font-family:"Songti SC","STSong","Noto Serif SC",serif;letter-spacing:.5px}
+.post h3:hover{color:#ecb377}
+.post .meta{font-size:12px;color:#a98a68;margin-bottom:8px}
+.post p{font-size:13px;color:#cbb397;line-height:1.75}
+.tags{margin-top:10px;display:flex;gap:6px}
+.tags i{font-style:normal;font-size:11px;background:rgba(232,167,101,.14);color:#ecb377;padding:3px 10px;border-radius:999px}
+.profile{text-align:center;padding:24px 20px}
+.avatar{width:78px;height:78px;border-radius:50%;margin:0 auto 12px;background:radial-gradient(circle at 38% 32%,#ffe0b0,#d98a3f 70%);box-shadow:0 0 26px rgba(232,167,101,.55)}
+.profile h4{font-size:16px;color:#f7ead9;font-family:"Songti SC","STSong","Noto Serif SC",serif}
+.profile small{color:#b39372;font-size:12px;display:block;margin-top:6px}
+.profile .ics{margin-top:12px;display:flex;justify-content:center;gap:10px}
+.profile .ics s{width:30px;height:30px;border-radius:50%;background:rgba(232,167,101,.12);display:grid;place-items:center;font-size:12px;color:#d5b48f;text-decoration:none}
+.side h5{font-size:13px;color:#b39372;font-weight:600;margin-bottom:12px}
+.side .cloud{display:flex;flex-wrap:wrap;gap:8px}
+.side .cloud s{background:rgba(232,167,101,.1);border-radius:999px;padding:4px 12px;font-size:12px;color:#cbb397;text-decoration:none}
+footer{text-align:center;color:#8a6f52;font-size:12px;padding:30px 0 40px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="logo"><b></b>幻想变现</div>
+  <div class="menu"><a class="on">首页</a><a>归档</a><a>音乐可视化</a><a>关于</a></div>
+</div></nav>
+
+<header class="banner">
+  <h1>幻想变现</h1>
+  <p>雨停之后，地形开始呼吸</p>
+  <div class="links"><span>音乐可视化</span><span>RSS</span></div>
+</header>
+
+<div class="wrap layout">
+  <main>
+    <article class="card post">
+      <div class="cover"></div>
+      <div>
+        <h3>用 Three.js 把一首歌变成地形</h3>
+        <div class="meta">2026-09-16 · 音乐可视化</div>
+        <p>把频谱拆成六段，各自对应地形的一个高度维度；安静时是水青，激烈时泛起暖橙。记录这套映射的设计过程。</p>
+        <div class="tags"><i>Three.js</i><i>音频</i></div>
+      </div>
+    </article>
+    <article class="card post">
+      <div class="cover g2"></div>
+      <div>
+        <h3>键盘钢琴：从零开始的设计笔记</h3>
+        <div class="meta">2026-09-14 · 交互</div>
+        <p>电脑键盘映射琴键，按键发声、地形随之涟漪。为什么选择采样音色，以及按键高亮的那些细节。</p>
+        <div class="tags"><i>Web Audio</i><i>交互</i></div>
+      </div>
+    </article>
+    <article class="card post">
+      <div class="cover g3"></div>
+      <div>
+        <h3>把幻想做成现实的第 1 周</h3>
+        <div class="meta">2026-09-10 · 随笔</div>
+        <p>不需要观众，但需要完成。这周给站换了名字、换了色、换了壁纸，也第一次让它跑在了自己的服务器上。</p>
+        <div class="tags"><i>随笔</i></div>
+      </div>
+    </article>
+  </main>
+
+  <aside>
+    <div class="card profile">
+      <div class="avatar"></div>
+      <h4>幻想变现</h4>
+      <small>幻想正在变现中。</small>
+      <div class="ics"><s>RSS</s><s>Mail</s><s>Git</s></div>
+    </div>
+    <div class="card side" style="margin-top:16px">
+      <h5>标签云</h5>
+      <div class="cloud"><s>Three.js</s><s>音乐</s><s>随笔</s><s>键盘钢琴</s><s>Astro</s></div>
+    </div>
+  </aside>
+</div>
+<footer>© 2026 幻想变现 · 风格参考 C：黄金时刻（暖橙黄昏）</footer>
+</body>
+</html>
