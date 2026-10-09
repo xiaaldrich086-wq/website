@@ -1529,8 +1529,33 @@ const power = $derived(Math.min(1, active.length / 6));
 /* ============================================================
  * 电脑键盘输入
  * ==========================================================*/
+/**
+ * 焦点在"要打字"的地方时不要抢键：站内搜索框每一页都有，
+ * 若在这里 preventDefault，搜索框里就既没字、又冒出琴声。
+ * range / checkbox 这类不算（滑杆后面还要能继续按键弹琴）。
+ */
+function isTypingTarget(target: EventTarget | null): boolean {
+	const el = target as HTMLElement | null;
+	if (!el) return false;
+	if (el.isContentEditable) return true;
+	if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+	if (el.tagName !== "INPUT") return false;
+	const type = (el as HTMLInputElement).type;
+	return ![
+		"range",
+		"checkbox",
+		"radio",
+		"button",
+		"submit",
+		"reset",
+		"color",
+		"file",
+	].includes(type);
+}
+
 function onKeyDown(e: KeyboardEvent): void {
 	if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+	if (isTypingTarget(e.target)) return;
 
 	// 空格：延音
 	if (e.code === "Space") {
@@ -1572,6 +1597,8 @@ function onKeyDown(e: KeyboardEvent): void {
 }
 
 function onKeyUp(e: KeyboardEvent): void {
+	// 这里刻意不判 isTypingTarget：无论焦点跳到哪，按下的键都得能松开，
+	// 否则从页面上按下、再点进搜索框松开，会留一个按住的音。
 	if (e.code === "Space") {
 		if (sustain) setSustain(false);
 		return;
