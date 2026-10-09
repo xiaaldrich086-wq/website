@@ -21,7 +21,7 @@ export let avatarSelector: string | null = null;
 let showModal = false;
 let posterImage: string | null = null;
 let generating = false;
-let themeColor = "#558e88"; // Default blue
+let themeColor = "#e8a765"; // Default warm gold（运行时会被 --primary 覆盖）
 const headerTextColor = "#1f2937"; // 站点名称与 Logo 颜色
 
 onMount(() => {
