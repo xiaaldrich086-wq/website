@@ -1,27 +1,35 @@
-# 关于我 / About Me
+# 关于幻想变现
 
-你好！我是 **夏叶** ，一个在数字世界中默默无闻的一片叶子。
+这里是一块把幻想做成现实的自留地。
 
-## 🛠️ 关于本站
+不指望有多少观众——这里首先是为我自己造的。我想看到的是：脑子里的东西，一帧一帧地变成能看见、能听见、能碰到的东西。
 
-这个网站使用 **Astro** 框架构建，采用了 [Firefly](https://github.com/CuteLeaf/Firefly) 模板，Firefly 是基于 [Fuwari](https://github.com/saicaca/fuwari) 的二次开发。
+## 我是谁
 
-**Firefly** 是一款基于 Astro 框架和 Fuwari 模板开发的清新美观且现代化个人博客主题模板，专为技术爱好者和内容创作者设计。该主题融合了现代 Web 技术栈，提供了丰富的功能模块和高度可定制的界面，让您能够轻松打造出专业且美观的个人博客网站。
+一个喜欢把想法直接做出来的人。写代码、做视觉、折腾音频，大部分时间花在"先做个能跑的版本"上。
 
+比起把东西说得漂亮，我更愿意把它做出来再解释。
 
-**🖥️在线预览： [Firefly - Demo site](https://firefly.cuteleaf.cn/)**
+（这里留一段自我介绍的位置：写上你在做什么、擅长什么、现在关注什么。等你想好了，随时替换掉这段。）
 
-**📝Firefly使用文档： [https://docs-firefly.cuteleaf.cn](https://docs-firefly.cuteleaf.cn/)**
+## 正在生长的东西
 
-**⭐Firefly开源地址：[https://github.com/CuteLeaf/Firefly](https://github.com/CuteLeaf/Firefly)** 
+- **音乐可视化** —— 一片会随音乐呼吸的 3D 地形，安静时是深铜，明亮时泛起落日暖金。[点这里去看](/music/)
+- **键盘钢琴** —— 用电脑键盘弹琴，3D 琴键 + 音符飞出动画，内置 17 首公共版权曲库，可播放可跟弹。[点这里去弹](/piano/)
+- **AI 知识库搭建** —— 一个会长期更新的系列，把 AI 实践沉淀成可检索、可评估的知识库。[从第一篇开始](/posts/ai-knowledge-base-01/)
 
-**⭐Fuwari开源地址：[https://github.com/saicaca/fuwari](https://github.com/saicaca/fuwari)**
+## 炫技清单
 
-::github{repo="CuteLeaf/Firefly"}
+- 用 Three.js 把音频频谱映射成地形高度
+- 全站主题色由一个 OKLCH 色相派生，换色只拖一个滑块
+- 静态站点 + 岛屿架构，首页几乎不写 JS
+- 站内检索零后端：生产用 Pagefind，开发期退回元数据索引
+- 歌单搜索：输入即搜，搜到的歌作为临时队列播放，原歌单完整保留
 
-::github{repo="saicaca/fuwari"}
+## 关于技术
+
+本站由 [Astro](https://astro.build) 驱动，基于 [Firefly](https://github.com/CuteLeaf/Firefly) 主题二次开发，3D 地形由 [Three.js](https://threejs.org) 渲染，声音部分使用 Web Audio API。感谢原作者与 [Fuwari](https://github.com/saicaca/fuwari) 的开源工作。
 
 ---
 
-*感谢你的来访！希望在这里能找到对你有用的内容！*
-
+*幻想正在变现中。*
