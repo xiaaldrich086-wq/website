@@ -1,721 +1,991 @@
 <script lang="ts">
-	import { onMount } from "svelte";
-	import {
-		PIANO_SONGS,
-		parseMelody,
-		songBeats,
-		type PianoSong,
-	} from "@/data/piano-songs";
+import { onMount } from "svelte";
+import {
+	PIANO_SONGS,
+	type PianoSong,
+	parseMelody,
+	songBeats,
+} from "@/data/piano-songs";
+import {
+	type PianoLayer,
+	PianoSampleBank,
+	type SampleHit,
+} from "./sample-bank";
 
-	/* ============================================================
-	 * 音名 / 频率工具
-	 * ==========================================================*/
-	const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-	/** 八度内属于白键的半音偏移 */
-	const WHITE_SEMITONES = [0, 2, 4, 5, 7, 9, 11];
-	/** 八度内属于黑键的半音偏移（C# D# F# G# A#） */
-	const BLACK_SEMITONES = [1, 3, 6, 8, 10];
-	/** KeyboardEvent.code → 琴键上显示的字符 */
-	const KEY_LABELS: Record<string, string> = {
-		Comma: ",",
-		Period: ".",
-		Slash: "/",
-		Semicolon: ";",
-		Quote: "'",
-		BracketLeft: "[",
-		BracketRight: "]",
-	};
-	const labelOf = (code: string): string =>
-		KEY_LABELS[code] ?? code.replace(/^Key/, "").replace(/^Digit/, "");
+/* ============================================================
+ * 音名 / 频率工具
+ * ==========================================================*/
+const NOTE_NAMES = [
+	"C",
+	"C#",
+	"D",
+	"D#",
+	"E",
+	"F",
+	"F#",
+	"G",
+	"G#",
+	"A",
+	"A#",
+	"B",
+];
+/** 八度内属于白键的半音偏移 */
+const WHITE_SEMITONES = [0, 2, 4, 5, 7, 9, 11];
+/** 八度内属于黑键的半音偏移（C# D# F# G# A#） */
+const BLACK_SEMITONES = [1, 3, 6, 8, 10];
+/** KeyboardEvent.code → 琴键上显示的字符 */
+const KEY_LABELS: Record<string, string> = {
+	Comma: ",",
+	Period: ".",
+	Slash: "/",
+	Semicolon: ";",
+	Quote: "'",
+	BracketLeft: "[",
+	BracketRight: "]",
+};
+const labelOf = (code: string): string =>
+	KEY_LABELS[code] ?? code.replace(/^Key/, "").replace(/^Digit/, "");
 
-	const noteName = (midi: number): string =>
-		`${NOTE_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
-	const freqOf = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);
+const noteName = (midi: number): string =>
+	`${NOTE_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+const freqOf = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
-	/* ============================================================
-	 * 键位方案：用 KeyboardEvent.code（与输入法/大小写无关）
-	 * 每套方案覆盖「一层」= 两个八度（偏移 0–24），
-	 * [ 与 ] 在两层之间切换，正好差两个八度，音名对齐。
-	 * ==========================================================*/
-	type Scheme = {
-		id: string;
-		name: string;
-		desc: string;
-		map: Record<string, number>;
-	};
+/* ============================================================
+ * 键位方案：用 KeyboardEvent.code（与输入法/大小写无关）
+ * 每套方案覆盖「一层」= 两个八度（偏移 0–24），
+ * [ 与 ] 在两层之间切换，正好差两个八度，音名对齐。
+ * ==========================================================*/
+type Scheme = {
+	id: string;
+	name: string;
+	desc: string;
+	map: Record<string, number>;
+};
 
-	const SCHEMES: Scheme[] = [
-		{
-			id: "standard",
-			name: "标准 Z 行",
-			desc: "下排 Z S X D C V G B H N J M… 走低八度，上排 Q 2 W 3 E 5 R T 接高八度",
-			map: {
-				KeyZ: 0, KeyS: 1, KeyX: 2, KeyD: 3, KeyC: 4, KeyV: 5, KeyG: 6,
-				KeyB: 7, KeyH: 8, KeyN: 9, KeyJ: 10, KeyM: 11, Comma: 12,
-				KeyL: 13, Period: 14, Semicolon: 15, Slash: 16,
-				KeyQ: 17, Digit2: 18, KeyW: 19, Digit3: 20, KeyE: 21, KeyR: 22,
-				Digit5: 23, KeyT: 24,
-			},
+const SCHEMES: Scheme[] = [
+	{
+		id: "standard",
+		name: "标准 Z 行",
+		desc: "下排 Z S X D C V G B H N J M… 走低八度，上排 Q 2 W 3 E 5 R T 接高八度",
+		map: {
+			KeyZ: 0,
+			KeyS: 1,
+			KeyX: 2,
+			KeyD: 3,
+			KeyC: 4,
+			KeyV: 5,
+			KeyG: 6,
+			KeyB: 7,
+			KeyH: 8,
+			KeyN: 9,
+			KeyJ: 10,
+			KeyM: 11,
+			Comma: 12,
+			KeyL: 13,
+			Period: 14,
+			Semicolon: 15,
+			Slash: 16,
+			KeyQ: 17,
+			Digit2: 18,
+			KeyW: 19,
+			Digit3: 20,
+			KeyE: 21,
+			KeyR: 22,
+			Digit5: 23,
+			KeyT: 24,
 		},
-		{
-			id: "home",
-			name: "A 行",
-			desc: "A S D F G H J K… 走低八度（黑键在 W E T Y U），Z X C V B N M 接高八度",
-			map: {
-				KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6,
-				KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13,
-				KeyL: 14, KeyP: 15, Semicolon: 16, Quote: 17,
-				KeyZ: 18, KeyX: 19, KeyC: 20, KeyV: 21, KeyB: 22, KeyN: 23, KeyM: 24,
-			},
+	},
+	{
+		id: "home",
+		name: "A 行",
+		desc: "A S D F G H J K… 走低八度（黑键在 W E T Y U），Z X C V B N M 接高八度",
+		map: {
+			KeyA: 0,
+			KeyW: 1,
+			KeyS: 2,
+			KeyE: 3,
+			KeyD: 4,
+			KeyF: 5,
+			KeyT: 6,
+			KeyG: 7,
+			KeyY: 8,
+			KeyH: 9,
+			KeyU: 10,
+			KeyJ: 11,
+			KeyK: 12,
+			KeyO: 13,
+			KeyL: 14,
+			KeyP: 15,
+			Semicolon: 16,
+			Quote: 17,
+			KeyZ: 18,
+			KeyX: 19,
+			KeyC: 20,
+			KeyV: 21,
+			KeyB: 22,
+			KeyN: 23,
+			KeyM: 24,
 		},
-		{
-			id: "numeric",
-			name: "数字区",
-			desc: "1 Q Z 2 S X C… 是循环排法，任意调都是同一套手指位置",
-			map: {
-				Digit1: 0, KeyQ: 1, KeyZ: 2, Digit2: 3, KeyS: 4, KeyX: 5, KeyC: 6,
-				KeyW: 7, KeyV: 8, KeyE: 9, KeyB: 10, KeyR: 11, KeyN: 12, KeyT: 13,
-				KeyM: 14, Digit5: 15, Comma: 16, KeyY: 17, KeyU: 18, KeyI: 19,
-				Digit6: 20, Digit7: 21, KeyO: 22, KeyP: 23, KeyL: 24,
-			},
+	},
+	{
+		id: "numeric",
+		name: "数字区",
+		desc: "1 Q Z 2 S X C… 是循环排法，任意调都是同一套手指位置",
+		map: {
+			Digit1: 0,
+			KeyQ: 1,
+			KeyZ: 2,
+			Digit2: 3,
+			KeyS: 4,
+			KeyX: 5,
+			KeyC: 6,
+			KeyW: 7,
+			KeyV: 8,
+			KeyE: 9,
+			KeyB: 10,
+			KeyR: 11,
+			KeyN: 12,
+			KeyT: 13,
+			KeyM: 14,
+			Digit5: 15,
+			Comma: 16,
+			KeyY: 17,
+			KeyU: 18,
+			KeyI: 19,
+			Digit6: 20,
+			Digit7: 21,
+			KeyO: 22,
+			KeyP: 23,
+			KeyL: 24,
 		},
+	},
+];
+
+/* ============================================================
+ * 状态
+ * ==========================================================*/
+/** 琴键总音域：4 个八度（含顶端 C，共 49 键） */
+const RANGE = 48;
+/** 每个键位层覆盖两个八度 */
+const LAYER_SPAN = 24;
+const LAYERS = 2;
+const MAX_VOICES = 24;
+const MIN_BASE = 24; // C1
+const MAX_BASE = 60; // C4
+
+let schemeId = $state("standard");
+let baseMidi = $state(24); // C1（默认展示四个八度 C1–C5）
+/** 当前键位层：0 = 低两个八度，1 = 高两个八度 */
+let layer = $state(0);
+let volume = $state(0.75);
+let wave = $state<"triangle" | "sawtooth" | "square" | "sine">("triangle");
+let reverbOn = $state(true);
+let sustain = $state(false);
+let showSettings = $state(false);
+/** 当前按下的音：midi + 来源键位标签 */
+let active = $state<{ midi: number; label: string }[]>([]);
+/** 弹奏时从琴键上飞出的音符，id 用于到时移除 */
+let flying = $state<{ id: number; name: string; label: string; x: number }[]>(
+	[],
+);
+let flySeq = 0;
+
+const currentScheme = $derived(
+	SCHEMES.find((s) => s.id === schemeId) ?? SCHEMES[0],
+);
+
+/** 白键（含其在白键序列中的下标，用于给黑键定位） */
+const whiteKeys = $derived.by(() => {
+	const out: { midi: number; index: number }[] = [];
+	for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
+		if (WHITE_SEMITONES.includes(((m % 12) + 12) % 12))
+			out.push({ midi: m, index: out.length });
+	}
+	return out;
+});
+
+/** 黑键：left 为相对键盘宽度的百分比锚点 */
+const blackKeys = $derived.by(() => {
+	const whites = whiteKeys;
+	const out: { midi: number; left: number }[] = [];
+	if (whites.length === 0) return out;
+	for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
+		const semi = ((m % 12) + 12) % 12;
+		if (!BLACK_SEMITONES.includes(semi)) continue;
+		// 锚在它左边最近的白键右侧缝隙上
+		let below = -1;
+		for (let i = 0; i < whites.length; i++) {
+			if (whites[i].midi < m) below = i;
+		}
+		if (below < 0) continue;
+		out.push({ midi: m, left: ((below + 1) / whites.length) * 100 });
+	}
+	return out;
+});
+
+/** 当前层覆盖的起始/结束音（层间正好差两个八度） */
+const layerStart = $derived(baseMidi + layer * LAYER_SPAN);
+const layerEnd = $derived(layerStart + LAYER_SPAN);
+
+/** 某个音位在当前方案下显示的键位字符（取第一个绑定；非当前层不显示） */
+function labelFor(midi: number): string {
+	const offset = midi - layerStart;
+	if (offset < 0 || offset > LAYER_SPAN) return "";
+	const hit = Object.entries(currentScheme.map).find(([, v]) => v === offset);
+	return hit ? labelOf(hit[0]) : "";
+}
+
+const isActive = (midi: number): boolean => active.some((a) => a.midi === midi);
+const isC = (midi: number): boolean => midi % 12 === 0;
+const octaveLabel = $derived(
+	`${noteName(baseMidi)} – ${noteName(baseMidi + RANGE)}`,
+);
+const layerLabel = $derived(`${noteName(layerStart)} 起`);
+
+/** 某个音在键盘上的横向位置（百分比），用于让音符从对应琴键上方弹出 */
+function keyXPercent(midi: number): number {
+	const whites = whiteKeys;
+	const w = whites.find((k) => k.midi === midi);
+	if (w && whites.length > 0) return ((w.index + 0.5) / whites.length) * 100;
+	const b = blackKeys.find((k) => k.midi === midi);
+	return b ? b.left : 50;
+}
+
+/** 生成一枚飞出的音符，最多同时保留 18 枚 */
+function spawnFly(midi: number, label: string): void {
+	const id = ++flySeq;
+	flying = [
+		...flying.slice(-17),
+		{ id, name: noteName(midi), label, x: keyXPercent(midi) },
 	];
+	setTimeout(() => {
+		flying = flying.filter((f) => f.id !== id);
+	}, 1600);
+}
 
-	/* ============================================================
-	 * 状态
-	 * ==========================================================*/
-	/** 琴键总音域：4 个八度（含顶端 C，共 49 键） */
-	const RANGE = 48;
-	/** 每个键位层覆盖两个八度 */
-	const LAYER_SPAN = 24;
-	const LAYERS = 2;
-	const MAX_VOICES = 24;
-	const MIN_BASE = 24; // C1
-	const MAX_BASE = 60; // C4
-
-	let schemeId = $state("standard");
-	let baseMidi = $state(24); // C1（默认展示四个八度 C1–C5）
-	/** 当前键位层：0 = 低两个八度，1 = 高两个八度 */
-	let layer = $state(0);
-	let volume = $state(0.75);
-	let wave = $state<"triangle" | "sawtooth" | "square" | "sine">("triangle");
-	let reverbOn = $state(true);
-	let sustain = $state(false);
-	let showSettings = $state(false);
-	/** 当前按下的音：midi + 来源键位标签 */
-	let active = $state<{ midi: number; label: string }[]>([]);
-	/** 弹奏时从琴键上飞出的音符，id 用于到时移除 */
-	let flying = $state<{ id: number; name: string; label: string; x: number }[]>([]);
-	let flySeq = 0;
-
-	const currentScheme = $derived(SCHEMES.find((s) => s.id === schemeId) ?? SCHEMES[0]);
-
-	/** 白键（含其在白键序列中的下标，用于给黑键定位） */
-	const whiteKeys = $derived.by(() => {
-		const out: { midi: number; index: number }[] = [];
-		for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
-			if (WHITE_SEMITONES.includes(((m % 12) + 12) % 12)) out.push({ midi: m, index: out.length });
-		}
-		return out;
-	});
-
-	/** 黑键：left 为相对键盘宽度的百分比锚点 */
-	const blackKeys = $derived.by(() => {
-		const whites = whiteKeys;
-		const out: { midi: number; left: number }[] = [];
-		if (whites.length === 0) return out;
-		for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
-			const semi = ((m % 12) + 12) % 12;
-			if (!BLACK_SEMITONES.includes(semi)) continue;
-			// 锚在它左边最近的白键右侧缝隙上
-			let below = -1;
-			for (let i = 0; i < whites.length; i++) {
-				if (whites[i].midi < m) below = i;
-			}
-			if (below < 0) continue;
-			out.push({ midi: m, left: ((below + 1) / whites.length) * 100 });
-		}
-		return out;
-	});
-
-	/** 当前层覆盖的起始/结束音（层间正好差两个八度） */
-	const layerStart = $derived(baseMidi + layer * LAYER_SPAN);
-	const layerEnd = $derived(layerStart + LAYER_SPAN);
-
-	/** 某个音位在当前方案下显示的键位字符（取第一个绑定；非当前层不显示） */
-	function labelFor(midi: number): string {
-		const offset = midi - layerStart;
-		if (offset < 0 || offset > LAYER_SPAN) return "";
-		const hit = Object.entries(currentScheme.map).find(([, v]) => v === offset);
-		return hit ? labelOf(hit[0]) : "";
+/** 图例：只列当前层里出现的键位，按半音顺序 */
+const legend = $derived.by(() => {
+	const byOffset = new Map<number, string[]>();
+	for (const [code, offset] of Object.entries(currentScheme.map)) {
+		if (offset < 0 || offset > LAYER_SPAN) continue;
+		const list = byOffset.get(offset) ?? [];
+		list.push(labelOf(code));
+		byOffset.set(offset, list);
 	}
+	return [...byOffset.entries()]
+		.sort((a, b) => a[0] - b[0])
+		.map(([offset, labels]) => ({
+			offset,
+			labels,
+			name: noteName(layerStart + offset),
+		}));
+});
 
-	const isActive = (midi: number): boolean => active.some((a) => a.midi === midi);
-	const isC = (midi: number): boolean => midi % 12 === 0;
-	const octaveLabel = $derived(`${noteName(baseMidi)} – ${noteName(baseMidi + RANGE)}`);
-	const layerLabel = $derived(`${noteName(layerStart)} 起`);
+/* ============================================================
+ * 音源引擎
+ * 默认走采样音源：施坦威（AKAI 公有领域），4 个力度层，见 sample-bank.ts。
+ * 样本没下完、解码失败或清单拿不到时，用振荡器现场合成的音色顶上 ——
+ * 保证任何时候按下琴键都不会没声音。
+ * ==========================================================*/
+/** 采样音源音量基准：样本本身接近满量程，留出复音叠加的余量 */
+const SAMPLE_GAIN = 0.62;
+/** 每个发声单元只需要记「怎么停」—— 采样与振荡器的停止方式不同 */
+type Voice = { gain: GainNode; stop: (when: number) => void };
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let wet: GainNode | null = null;
+const voices = new Map<number, Voice>();
+/** 延音开启时被松开的音，等延音关闭再真正释放 */
+const sustained = new Set<number>();
 
-	/** 某个音在键盘上的横向位置（百分比），用于让音符从对应琴键上方弹出 */
-	function keyXPercent(midi: number): number {
-		const whites = whiteKeys;
-		const w = whites.find((k) => k.midi === midi);
-		if (w && whites.length > 0) return ((w.index + 0.5) / whites.length) * 100;
-		const b = blackKeys.find((k) => k.midi === midi);
-		return b ? b.left : 50;
-	}
+const bank = new PianoSampleBank();
+let source = $state<"sample" | "synth">("sample");
+/** 力度 0–1：决定采样选哪一层，也决定音量手感 */
+let touch = $state(0.72);
+let bankReady = $state(false);
+let bankLoaded = $state(0);
+let bankTotal = $state(0);
+/** 采样整体不可用（清单拿不到）时退回合成音源 */
+let bankBroken = $state(false);
 
-	/** 生成一枚飞出的音符，最多同时保留 18 枚 */
-	function spawnFly(midi: number, label: string): void {
-		const id = ++flySeq;
-		flying = [...flying.slice(-17), { id, name: noteName(midi), label, x: keyXPercent(midi) }];
-		setTimeout(() => {
-			flying = flying.filter((f) => f.id !== id);
-		}, 1600);
-	}
-
-	/** 图例：只列当前层里出现的键位，按半音顺序 */
-	const legend = $derived.by(() => {
-		const byOffset = new Map<number, string[]>();
-		for (const [code, offset] of Object.entries(currentScheme.map)) {
-			if (offset < 0 || offset > LAYER_SPAN) continue;
-			const list = byOffset.get(offset) ?? [];
-			list.push(labelOf(code));
-			byOffset.set(offset, list);
+/** 生成一段指数衰减的噪声当作混响脉冲响应（同样是"合成"出来的） */
+function makeImpulse(
+	c: AudioContext,
+	seconds: number,
+	decay: number,
+): AudioBuffer {
+	const len = Math.floor(c.sampleRate * seconds);
+	const buf = c.createBuffer(2, len, c.sampleRate);
+	for (let ch = 0; ch < 2; ch++) {
+		const data = buf.getChannelData(ch);
+		for (let i = 0; i < len; i++) {
+			data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** decay;
 		}
-		return [...byOffset.entries()]
-			.sort((a, b) => a[0] - b[0])
-			.map(([offset, labels]) => ({
-				offset,
-				labels,
-				name: noteName(layerStart + offset),
-			}));
-	});
-
-	/* ============================================================
-	 * 合成音引擎：全部用振荡器现场生成，不依赖任何音频文件
-	 * ==========================================================*/
-	type Voice = { osc: OscillatorNode[]; gain: GainNode };
-	let ctx: AudioContext | null = null;
-	let master: GainNode | null = null;
-	let wet: GainNode | null = null;
-	const voices = new Map<number, Voice>();
-	/** 延音开启时被松开的音，等延音关闭再真正释放 */
-	const sustained = new Set<number>();
-
-	/** 生成一段指数衰减的噪声当作混响脉冲响应（同样是"合成"出来的） */
-	function makeImpulse(c: AudioContext, seconds: number, decay: number): AudioBuffer {
-		const len = Math.floor(c.sampleRate * seconds);
-		const buf = c.createBuffer(2, len, c.sampleRate);
-		for (let ch = 0; ch < 2; ch++) {
-			const data = buf.getChannelData(ch);
-			for (let i = 0; i < len; i++) {
-				data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
-			}
-		}
-		return buf;
 	}
+	return buf;
+}
 
-	function ensureAudio(): AudioContext | null {
-		if (ctx) {
-			if (ctx.state === "suspended") void ctx.resume();
-			return ctx;
-		}
-		const Ctor: typeof AudioContext | undefined =
-			window.AudioContext ??
-			(window as unknown as { webkitAudioContext?: typeof AudioContext })
-				.webkitAudioContext;
-		if (!Ctor) return null;
-
-		ctx = new Ctor();
-		const comp = ctx.createDynamicsCompressor();
-		comp.threshold.value = -18;
-		comp.knee.value = 24;
-		comp.ratio.value = 6;
-		comp.attack.value = 0.004;
-		comp.release.value = 0.2;
-
-		master = ctx.createGain();
-		master.gain.value = volume;
-
-		const dry = ctx.createGain();
-		dry.gain.value = 1;
-
-		const verb = ctx.createConvolver();
-		verb.buffer = makeImpulse(ctx, 1.8, 2.6);
-		wet = ctx.createGain();
-		wet.gain.value = reverbOn ? 0.26 : 0;
-
-		master.connect(dry);
-		dry.connect(comp);
-		master.connect(verb);
-		verb.connect(wet);
-		wet.connect(comp);
-		comp.connect(ctx.destination);
+function ensureAudio(): AudioContext | null {
+	if (ctx) {
+		if (ctx.state === "suspended") void ctx.resume();
 		return ctx;
 	}
+	const Ctor: typeof AudioContext | undefined =
+		window.AudioContext ??
+		(window as unknown as { webkitAudioContext?: typeof AudioContext })
+			.webkitAudioContext;
+	if (!Ctor) return null;
 
-	function noteOn(midi: number, label: string): void {
-		if (isActive(midi)) return;
-		const c = ensureAudio();
-		if (!c || !master) return;
-		sustained.delete(midi);
+	ctx = new Ctor();
+	const comp = ctx.createDynamicsCompressor();
+	comp.threshold.value = -18;
+	comp.knee.value = 24;
+	comp.ratio.value = 6;
+	comp.attack.value = 0.004;
+	comp.release.value = 0.2;
 
-		// 复音上限：偷掉最早的发声
-		if (voices.size >= MAX_VOICES) {
-			const oldest = voices.keys().next().value;
-			if (typeof oldest === "number") release(oldest);
+	master = ctx.createGain();
+	master.gain.value = volume;
+
+	const dry = ctx.createGain();
+	dry.gain.value = 1;
+
+	const verb = ctx.createConvolver();
+	verb.buffer = makeImpulse(ctx, 1.8, 2.6);
+	wet = ctx.createGain();
+	wet.gain.value = reverbOn ? 0.26 : 0;
+
+	master.connect(dry);
+	dry.connect(comp);
+	master.connect(verb);
+	verb.connect(wet);
+	wet.connect(comp);
+	comp.connect(ctx.destination);
+
+	// 采样要等有 ctx 才能解码；顺带把当前音域排进下载队列
+	bank.attach(ctx, (loaded) => {
+		bankLoaded = loaded;
+	});
+	prewarmSamples();
+	return ctx;
+}
+
+/** 采样：样本自带包络，这里只做起音、变调与力度补偿 */
+function playSample(
+	c: AudioContext,
+	hit: SampleHit,
+	gain: GainNode,
+	velocity: number,
+	t: number,
+): (when: number) => void {
+	const node = c.createBufferSource();
+	node.buffer = hit.buffer;
+	// 原库按八度取样，差几个半音就用变速补回来
+	node.playbackRate.value = 2 ** (hit.shift / 12);
+	gain.gain.setValueAtTime(SAMPLE_GAIN * (0.7 + 0.3 * velocity), t);
+	node.connect(gain);
+	node.start(t);
+	return (when) => {
+		try {
+			node.stop(when);
+		} catch {
+			/* 已停止 */
 		}
+	};
+}
 
-		const t = c.currentTime;
-		const f = freqOf(midi);
-		// 低音区单独一套参数：失谐更小、滤波更暗、额外补一个低八度正弦撑"胸腔感"
-		const isBass = midi < 57;
-		const gain = c.createGain();
-		const filter = c.createBiquadFilter();
-		filter.type = "lowpass";
-		filter.Q.value = 0.9;
-		// 起音亮、随后变暗，接近真实乐器的音色包络
-		filter.frequency.setValueAtTime(Math.min(12000, f * (isBass ? 6 : 9)), t);
-		filter.frequency.exponentialRampToValueAtTime(
-			Math.max(160, f * (isBass ? 2 : 2.4)),
-			t + (isBass ? 1 : 0.7),
-		);
+/** 合成：两个微失谐振荡器 + 低通包络（兜底音色，也可手动选） */
+function playSynth(
+	c: AudioContext,
+	midi: number,
+	gain: GainNode,
+	t: number,
+): (when: number) => void {
+	const f = freqOf(midi);
+	// 低音区单独一套参数：失谐更小、滤波更暗、额外补一个低八度正弦撑"胸腔感"
+	const isBass = midi < 57;
+	const filter = c.createBiquadFilter();
+	filter.type = "lowpass";
+	filter.Q.value = 0.9;
+	// 起音亮、随后变暗，接近真实乐器的音色包络
+	filter.frequency.setValueAtTime(Math.min(12000, f * (isBass ? 6 : 9)), t);
+	filter.frequency.exponentialRampToValueAtTime(
+		Math.max(160, f * (isBass ? 2 : 2.4)),
+		t + (isBass ? 1 : 0.7),
+	);
 
-		const oscs: OscillatorNode[] = [];
-		const mk = (type: OscillatorType, detune: number, level: number, octaveDown = false) => {
-			const o = c.createOscillator();
-			o.type = type;
-			o.frequency.value = octaveDown ? f / 2 : f;
-			o.detune.value = detune;
-			const g = c.createGain();
-			g.gain.value = level;
-			o.connect(g);
-			g.connect(filter);
-			o.start(t);
-			oscs.push(o);
-		};
-		mk(wave, 0, 0.72);
-		mk(wave === "sine" ? "triangle" : "sine", isBass ? 4 : 7, 0.42);
-		if (isBass) mk("sine", 0, 0.34, true);
+	const oscs: OscillatorNode[] = [];
+	const mk = (
+		type: OscillatorType,
+		detune: number,
+		level: number,
+		octaveDown = false,
+	) => {
+		const o = c.createOscillator();
+		o.type = type;
+		o.frequency.value = octaveDown ? f / 2 : f;
+		o.detune.value = detune;
+		const g = c.createGain();
+		g.gain.value = level;
+		o.connect(g);
+		g.connect(filter);
+		o.start(t);
+		oscs.push(o);
+	};
+	mk(wave, 0, 0.72);
+	mk(wave === "sine" ? "triangle" : "sine", isBass ? 4 : 7, 0.42);
+	if (isBass) mk("sine", 0, 0.34, true);
 
-		filter.connect(gain);
-		gain.connect(master);
+	filter.connect(gain);
 
-		const peak = 0.22;
-		const sus = 0.13;
-		gain.gain.setValueAtTime(0.0001, t);
-		gain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
-		gain.gain.exponentialRampToValueAtTime(sus, t + 0.24);
+	const peak = 0.22;
+	const sus = 0.13;
+	gain.gain.setValueAtTime(0.0001, t);
+	gain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+	gain.gain.exponentialRampToValueAtTime(sus, t + 0.24);
 
-		voices.set(midi, { osc: oscs, gain });
-		active = [...active, { midi, label }];
-		spawnFly(midi, label);
-		spawnSparks(midi);
-	}
-
-	function release(midi: number): void {
-		sustained.delete(midi);
-		const v = voices.get(midi);
-		if (!v || !ctx) return;
-		voices.delete(midi);
-		const t = ctx.currentTime;
-		const tail = midi < 57 ? 0.46 : 0.3; // 低音余音长一些
-		v.gain.gain.cancelScheduledValues(t);
-		v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), t);
-		v.gain.gain.exponentialRampToValueAtTime(0.0001, t + tail);
-		for (const o of v.osc) {
+	return (when) => {
+		for (const o of oscs) {
 			try {
-				o.stop(t + tail + 0.04);
+				o.stop(when);
 			} catch {
 				/* 已停止 */
 			}
 		}
+	};
+}
+
+function noteOn(midi: number, label: string, velocity = touch): void {
+	if (isActive(midi)) return;
+	const c = ensureAudio();
+	if (!c || !master) return;
+	sustained.delete(midi);
+
+	// 复音上限：偷掉最早的发声
+	if (voices.size >= MAX_VOICES) {
+		const oldest = voices.keys().next().value;
+		if (typeof oldest === "number") release(oldest);
+	}
+
+	const t = c.currentTime;
+	const gain = c.createGain();
+	gain.connect(master);
+
+	const layer = bank.layerForVelocity(velocity);
+	let stop: ((when: number) => void) | null = null;
+	if (source === "sample" && bank.ready) {
+		const hit = bank.pick(midi, layer);
+		if (hit) stop = playSample(c, hit, gain, velocity, t);
+		// 这个音还没解码好：插队下载，这一次先用合成音顶上
+		else bank.request(midi, layer);
+	}
+	if (!stop) stop = playSynth(c, midi, gain, t);
+
+	voices.set(midi, { gain, stop });
+	active = [...active, { midi, label }];
+	spawnFly(midi, label);
+	spawnSparks(midi);
+}
+
+function release(midi: number): void {
+	sustained.delete(midi);
+	const v = voices.get(midi);
+	if (!v || !ctx) return;
+	voices.delete(midi);
+	const t = ctx.currentTime;
+	const tail = midi < 57 ? 0.46 : 0.3; // 低音余音长一些
+	v.gain.gain.cancelScheduledValues(t);
+	v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), t);
+	v.gain.gain.exponentialRampToValueAtTime(0.0001, t + tail);
+	v.stop(t + tail + 0.04);
+	active = active.filter((a) => a.midi !== midi);
+}
+
+function noteOff(midi: number): void {
+	if (sustain) {
+		sustained.add(midi);
+		// 视觉上仍然保持按下状态，只是声音不衰减
 		active = active.filter((a) => a.midi !== midi);
+		return;
+	}
+	release(midi);
+}
+
+function allNotesOff(): void {
+	for (const midi of [...voices.keys()]) release(midi);
+	sustained.clear();
+}
+
+function setSustain(next: boolean): void {
+	sustain = next;
+	if (!sustain) {
+		for (const midi of [...sustained]) release(midi);
+	}
+}
+
+/* ============================================================
+ * 设置
+ * ==========================================================*/
+function setScheme(id: string): void {
+	allNotesOff();
+	schemeId = id;
+}
+
+function shiftOctave(delta: number): void {
+	allNotesOff();
+	baseMidi = Math.min(MAX_BASE, Math.max(MIN_BASE, baseMidi + delta * 12));
+	prewarmSamples();
+}
+
+function setVolume(v: number): void {
+	volume = v;
+	if (master && ctx) master.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
+}
+
+function setWave(w: typeof wave): void {
+	allNotesOff();
+	wave = w;
+}
+
+function setReverb(on: boolean): void {
+	reverbOn = on;
+	if (wet && ctx)
+		wet.gain.setTargetAtTime(on ? 0.26 : 0, ctx.currentTime, 0.05);
+}
+
+function setSource(next: "sample" | "synth"): void {
+	allNotesOff();
+	source = next;
+	if (next === "sample") prewarmSamples();
+}
+
+function setTouch(v: number): void {
+	touch = v;
+}
+
+/** 预热：把当前可见音域在「当前力度层」的音排进下载队列 */
+function prewarmSamples(): void {
+	if (source !== "sample" || !bank.ready) return;
+	const layer = bank.layerForVelocity(touch);
+	const targets: { midi: number; layer: PianoLayer }[] = [];
+	for (let m = baseMidi; m <= baseMidi + RANGE; m++) {
+		targets.push({ midi: m, layer });
+	}
+	bank.prefetch(targets);
+}
+
+/** 选曲后把这首歌用到的音插到队首，播放时不会缺音 */
+function prewarmSong(song: PianoSong): void {
+	if (source !== "sample" || !bank.ready) return;
+	const layer = bank.layerForVelocity(touch);
+	const seen = new Set<number>();
+	for (const ev of parseMelody(song.melody)) {
+		if (ev.midi === null || seen.has(ev.midi)) continue;
+		seen.add(ev.midi);
+		bank.request(ev.midi, layer);
+	}
+	prewarmSamples();
+}
+
+/* ============================================================
+ * 曲库播放：前瞻式调度 —— 每 25ms 扫一次，提前 0.6s 把音符排进去，
+ * 这样 setInterval 的抖动不会让节奏不稳
+ * ==========================================================*/
+let showLibrary = $state(false);
+let currentSongId = $state<string | null>(null);
+let isPlaying = $state(false);
+let songPos = $state(0);
+let tempo = $state(100);
+let playTimer: ReturnType<typeof setInterval> | null = null;
+let songStart = 0;
+let nextIndex = 0;
+let pausedBeat = 0;
+let scheduled: number[] = [];
+
+const currentSong = $derived(
+	PIANO_SONGS.find((s) => s.id === currentSongId) ?? null,
+);
+const currentEvents = $derived(
+	currentSong ? parseMelody(currentSong.melody) : [],
+);
+const totalBeats = $derived(currentSong ? songBeats(currentSong) : 0);
+const progress = $derived(
+	totalBeats > 0 ? Math.min(1, songPos / totalBeats) : 0,
+);
+
+function tick(): void {
+	if (!isPlaying || !currentSong) return;
+	const spb = 60 / tempo;
+	const now = performance.now();
+	const elapsed = (now - songStart) / 1000 / spb;
+
+	while (
+		nextIndex < currentEvents.length &&
+		currentEvents[nextIndex].at < elapsed + 0.6
+	) {
+		const ev = currentEvents[nextIndex];
+		const delay = Math.max(0, songStart + ev.at * spb * 1000 - now);
+		const id = window.setTimeout(() => {
+			if (!isPlaying) return;
+			if (ev.midi !== null) {
+				noteOn(ev.midi, "▶");
+				const off = window.setTimeout(
+					() => release(ev.midi),
+					Math.max(60, ev.dur * spb * 1000),
+				);
+				scheduled.push(off);
+			}
+		}, delay);
+		scheduled.push(id);
+		nextIndex += 1;
 	}
 
-	function noteOff(midi: number): void {
-		if (sustain) {
-			sustained.add(midi);
-			// 视觉上仍然保持按下状态，只是声音不衰减
-			active = active.filter((a) => a.midi !== midi);
-			return;
-		}
-		release(midi);
+	// 视觉条比发声早 0.6 秒进入队列，往前 1.2 秒的音符都会先出现，
+	// 每根条的"下落时长"= 它到命中时刻的剩余时间，所以落点时间点对得上
+	while (
+		nextRainIndex < currentEvents.length &&
+		currentEvents[nextRainIndex].at < elapsed + 1.8
+	) {
+		const ev = currentEvents[nextRainIndex];
+		nextRainIndex += 1;
+		if (ev.midi === null || ev.at < elapsed - 0.1) continue;
+		const delayMs = songStart + ev.at * spb * 1000 - now;
+		spawnRain(ev.midi, Math.max(240, delayMs));
 	}
 
-	function allNotesOff(): void {
-		for (const midi of [...voices.keys()]) release(midi);
-		sustained.clear();
-	}
-
-	function setSustain(next: boolean): void {
-		sustain = next;
-		if (!sustain) {
-			for (const midi of [...sustained]) release(midi);
-		}
-	}
-
-	/* ============================================================
-	 * 设置
-	 * ==========================================================*/
-	function setScheme(id: string): void {
-		allNotesOff();
-		schemeId = id;
-	}
-
-	function shiftOctave(delta: number): void {
-		allNotesOff();
-		baseMidi = Math.min(MAX_BASE, Math.max(MIN_BASE, baseMidi + delta * 12));
-	}
-
-	function setVolume(v: number): void {
-		volume = v;
-		if (master && ctx) master.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
-	}
-
-	function setWave(w: typeof wave): void {
-		allNotesOff();
-		wave = w;
-	}
-
-	function setReverb(on: boolean): void {
-		reverbOn = on;
-		if (wet && ctx) wet.gain.setTargetAtTime(on ? 0.26 : 0, ctx.currentTime, 0.05);
-	}
-
-	/* ============================================================
-	 * 曲库播放：前瞻式调度 —— 每 25ms 扫一次，提前 0.6s 把音符排进去，
-	 * 这样 setInterval 的抖动不会让节奏不稳
-	 * ==========================================================*/
-	let showLibrary = $state(false);
-	let currentSongId = $state<string | null>(null);
-	let isPlaying = $state(false);
-	let songPos = $state(0);
-	let tempo = $state(100);
-	let playTimer: ReturnType<typeof setInterval> | null = null;
-	let songStart = 0;
-	let nextIndex = 0;
-	let pausedBeat = 0;
-	let scheduled: number[] = [];
-
-	const currentSong = $derived(PIANO_SONGS.find((s) => s.id === currentSongId) ?? null);
-	const currentEvents = $derived(currentSong ? parseMelody(currentSong.melody) : []);
-	const totalBeats = $derived(currentSong ? songBeats(currentSong) : 0);
-	const progress = $derived(totalBeats > 0 ? Math.min(1, songPos / totalBeats) : 0);
-
-	function tick(): void {
-		if (!isPlaying || !currentSong) return;
-		const spb = 60 / tempo;
-		const now = performance.now();
-		const elapsed = (now - songStart) / 1000 / spb;
-
-		while (nextIndex < currentEvents.length && currentEvents[nextIndex].at < elapsed + 0.6) {
-			const ev = currentEvents[nextIndex];
-			const delay = Math.max(0, songStart + ev.at * spb * 1000 - now);
-			const id = window.setTimeout(() => {
-				if (!isPlaying) return;
-				if (ev.midi !== null) {
-					noteOn(ev.midi, "▶");
-					const off = window.setTimeout(() => release(ev.midi), Math.max(60, ev.dur * spb * 1000));
-					scheduled.push(off);
-				}
-			}, delay);
-			scheduled.push(id);
-			nextIndex += 1;
-		}
-
-		// 视觉条比发声早 0.6 秒进入队列，往前 1.2 秒的音符都会先出现，
-		// 每根条的"下落时长"= 它到命中时刻的剩余时间，所以落点时间点对得上
-		while (nextRainIndex < currentEvents.length && currentEvents[nextRainIndex].at < elapsed + 1.8) {
-			const ev = currentEvents[nextRainIndex];
-			nextRainIndex += 1;
-			if (ev.midi === null || ev.at < elapsed - 0.1) continue;
-			const delayMs = songStart + ev.at * spb * 1000 - now;
-			spawnRain(ev.midi, Math.max(240, delayMs));
-		}
-
-		songPos = elapsed;
-		if (elapsed > totalBeats + 0.6) {
-			stopPlayback();
-			songPos = 0;
-			pausedBeat = 0;
-		}
-	}
-
-	function stopPlayback(reset = true): void {
-		if (playTimer) {
-			clearInterval(playTimer);
-			playTimer = null;
-		}
-		for (const id of scheduled) window.clearTimeout(id);
-		scheduled = [];
-		clearVisuals();
-		allNotesOff();
-		isPlaying = false;
-		if (reset) {
-			songPos = 0;
-			pausedBeat = 0;
-		}
-	}
-
-	/** 选曲时自动把琴键音域挪到能完整覆盖这首曲子的位置（整八度挪，不改音高） */
-	function fitSongToRange(song: PianoSong): void {
-		const events = parseMelody(song.melody).filter((e) => e.midi !== null);
-		if (events.length === 0) return;
-		let min = 127;
-		let max = 0;
-		for (const e of events) {
-			const m = e.midi as number;
-			if (m < min) min = m;
-			if (m > max) max = m;
-		}
-		while (max > baseMidi + RANGE && baseMidi < MAX_BASE) baseMidi += 12;
-		while (min < baseMidi && baseMidi > MIN_BASE) baseMidi -= 12;
-	}
-
-	function play(song: PianoSong, from = 0): void {
-		const events = parseMelody(song.melody);
-		stopPlayback(false);
-		currentSongId = song.id;
-		fitSongToRange(song);
-		const spb = 60 / tempo;
-		songStart = performance.now() - from * spb * 1000;
-		nextIndex = 0;
-		while (nextIndex < events.length && events[nextIndex].at < from) nextIndex += 1;
-		nextRainIndex = 0;
-		while (nextRainIndex < events.length && events[nextRainIndex].at < from) nextRainIndex += 1;
-		songPos = from;
-		isPlaying = true;
-		if (!playTimer) playTimer = setInterval(tick, 25);
-		tick();
-	}
-
-	function pausePlayback(): void {
-		if (!isPlaying) return;
-		pausedBeat = Math.min(songPos, totalBeats);
-		stopPlayback(false);
-	}
-
-	/** 点曲库：同一首则播放/暂停切换，换曲则从头开始；开始播了就把曲库收起来，好看见琴键 */
-	function toggleSong(song: PianoSong): void {
-		if (currentSongId === song.id) {
-			if (isPlaying) pausePlayback();
-			else play(song, pausedBeat >= totalBeats ? 0 : pausedBeat);
-			return;
-		}
+	songPos = elapsed;
+	if (elapsed > totalBeats + 0.6) {
+		stopPlayback();
+		songPos = 0;
 		pausedBeat = 0;
-		play(song, 0);
-		showLibrary = false;
 	}
+}
 
-	/* ============================================================
-	 * 舞台视觉：落下的音符条 + 命中星芒 + 光带
-	 * 音符条由播放调度器提前 1.2 秒生成（比发声早 0.6 秒），
-	 * 这样条子有足够时间"落"下来，看起来像瀑布而不是闪现
-	 * ==========================================================*/
-	type RainBar = { id: number; x: number; height: number; dur: number };
-	type Spark = { id: number; x: number; tx: number; ty: number; delay: number; size: number };
-
-	let stageTheme = $state<"gold" | "neon">("gold");
-	let rain = $state<RainBar[]>([]);
-	let sparks = $state<Spark[]>([]);
-	let rainSeq = 0;
-	let sparkSeq = 0;
-	let nextRainIndex = 0;
-	let rainTimers: number[] = [];
-
-	/** 生成一根落下的音符条：dur 毫秒后落到位 */
-	function spawnRain(midi: number, durMs: number): void {
-		const id = ++rainSeq;
-		const sec = Math.max(0.18, durMs / 1000);
-		rain = [
-			...rain.slice(-46),
-			{ id, x: keyXPercent(midi), height: Math.min(150, 20 + sec * 90), dur: durMs },
-		];
-		window.setTimeout(() => {
-			rain = rain.filter((r) => r.id !== id);
-		}, durMs + 260);
+function stopPlayback(reset = true): void {
+	if (playTimer) {
+		clearInterval(playTimer);
+		playTimer = null;
 	}
-
-	/** 命中星芒：以对应琴键为圆心径向迸发 */
-	function spawnSparks(midi: number): void {
-		if (sparkCount <= 0) return;
-		const x = keyXPercent(midi);
-		const batch: Spark[] = Array.from({ length: sparkCount }, (_, i) => {
-			const angle = ((360 / sparkCount) * i + Math.random() * 24) * (Math.PI / 180);
-			const dist = 22 + Math.random() * 34;
-			return {
-				id: ++sparkSeq,
-				x,
-				tx: Math.cos(angle) * dist,
-				ty: Math.sin(angle) * dist * 0.7,
-				delay: Math.random() * 70,
-				size: 3 + Math.random() * 4,
-			};
-		});
-		sparks = [...sparks.slice(-160), ...batch];
-		const ids = new Set(batch.map((s) => s.id));
-		window.setTimeout(() => {
-			sparks = sparks.filter((s) => !ids.has(s.id));
-		}, 1100);
+	for (const id of scheduled) window.clearTimeout(id);
+	scheduled = [];
+	clearVisuals();
+	allNotesOff();
+	isPlaying = false;
+	if (reset) {
+		songPos = 0;
+		pausedBeat = 0;
 	}
+}
 
-	function clearVisuals(): void {
-		for (const id of rainTimers) window.clearTimeout(id);
-		rainTimers = [];
-		rain = [];
-		sparks = [];
-		nextRainIndex = 0;
+/** 选曲时自动把琴键音域挪到能完整覆盖这首曲子的位置（整八度挪，不改音高） */
+function fitSongToRange(song: PianoSong): void {
+	const events = parseMelody(song.melody).filter((e) => e.midi !== null);
+	if (events.length === 0) return;
+	let min = 127;
+	let max = 0;
+	for (const e of events) {
+		const m = e.midi as number;
+		if (m < min) min = m;
+		if (m > max) max = m;
 	}
+	while (max > baseMidi + RANGE && baseMidi < MAX_BASE) baseMidi += 12;
+	while (min < baseMidi && baseMidi > MIN_BASE) baseMidi -= 12;
+}
 
-	let sparkCount = $state(10);
+function play(song: PianoSong, from = 0): void {
+	const events = parseMelody(song.melody);
+	stopPlayback(false);
+	currentSongId = song.id;
+	fitSongToRange(song);
+	prewarmSong(song);
+	const spb = 60 / tempo;
+	songStart = performance.now() - from * spb * 1000;
+	nextIndex = 0;
+	while (nextIndex < events.length && events[nextIndex].at < from)
+		nextIndex += 1;
+	nextRainIndex = 0;
+	while (nextRainIndex < events.length && events[nextRainIndex].at < from)
+		nextRainIndex += 1;
+	songPos = from;
+	isPlaying = true;
+	if (!playTimer) playTimer = setInterval(tick, 25);
+	tick();
+}
 
-	/** 光带强度：按同时发声的音数算，0–1 */
-	const power = $derived(Math.min(1, active.length / 6));
+function pausePlayback(): void {
+	if (!isPlaying) return;
+	pausedBeat = Math.min(songPos, totalBeats);
+	stopPlayback(false);
+}
 
-	/* ============================================================
-	 * 电脑键盘输入
-	 * ==========================================================*/
-	function onKeyDown(e: KeyboardEvent): void {
-		if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-
-		// 空格：延音
-		if (e.code === "Space") {
-			e.preventDefault();
-			if (!sustain) setSustain(true);
-			return;
-		}
-		// [ ]：在两层键位之间切换（低音区 / 高音区）
-		if (e.code === "BracketLeft") {
-			e.preventDefault();
-			allNotesOff();
-			layer = Math.max(0, layer - 1);
-			return;
-		}
-		if (e.code === "BracketRight") {
-			e.preventDefault();
-			allNotesOff();
-			layer = Math.min(LAYERS - 1, layer + 1);
-			return;
-		}
-		// ↑ ↓：整体移调
-		if (e.code === "ArrowUp") {
-			e.preventDefault();
-			shiftOctave(1);
-			return;
-		}
-		if (e.code === "ArrowDown") {
-			e.preventDefault();
-			shiftOctave(-1);
-			return;
-		}
-
-		const offset = currentScheme.map[e.code];
-		if (offset === undefined) return;
-		const midi = layerStart + offset;
-		if (midi < layerStart || midi > layerEnd) return;
-		e.preventDefault();
-		noteOn(midi, labelOf(e.code));
+/** 点曲库：同一首则播放/暂停切换，换曲则从头开始；开始播了就把曲库收起来，好看见琴键 */
+function toggleSong(song: PianoSong): void {
+	if (currentSongId === song.id) {
+		if (isPlaying) pausePlayback();
+		else play(song, pausedBeat >= totalBeats ? 0 : pausedBeat);
+		return;
 	}
+	pausedBeat = 0;
+	play(song, 0);
+	showLibrary = false;
+}
 
-	function onKeyUp(e: KeyboardEvent): void {
-		if (e.code === "Space") {
-			if (sustain) setSustain(false);
-			return;
-		}
-		const offset = currentScheme.map[e.code];
-		if (offset === undefined) return;
-		const midi = layerStart + offset;
-		if (midi < layerStart || midi > layerEnd) return;
-		e.preventDefault();
-		// 延音期间可能有别的键接管了同一音，这里只在没有其他声源时保持
-		if (sustain) {
-			const stillHeld = Object.entries(currentScheme.map).some(
-				([code, off]) => code !== e.code && baseMidi + off === midi && isActive(midi),
-			);
-			if (!stillHeld) noteOff(midi);
-			return;
-		}
-		noteOff(midi);
-	}
+/* ============================================================
+ * 舞台视觉：落下的音符条 + 命中星芒 + 光带
+ * 音符条由播放调度器提前 1.2 秒生成（比发声早 0.6 秒），
+ * 这样条子有足够时间"落"下来，看起来像瀑布而不是闪现
+ * ==========================================================*/
+type RainBar = { id: number; x: number; height: number; dur: number };
+type Spark = {
+	id: number;
+	x: number;
+	tx: number;
+	ty: number;
+	delay: number;
+	size: number;
+};
 
-	/* ============================================================
-	 * 鼠标 / 触摸输入（支持按住滑奏）
-	 * ==========================================================*/
-	let pointerDown = false;
+let stageTheme = $state<"gold" | "neon">("gold");
+let rain = $state<RainBar[]>([]);
+let sparks = $state<Spark[]>([]);
+let rainSeq = 0;
+let sparkSeq = 0;
+let nextRainIndex = 0;
+let rainTimers: number[] = [];
 
-	function pressPointer(e: PointerEvent, midi: number): void {
-		e.preventDefault();
-		// 不使用 setPointerCapture：否则 pointerenter 不会派发到别的琴键上滑奏会失效
-		pointerDown = true;
-		noteOn(midi, labelFor(midi) || "指针");
-	}
+/** 生成一根落下的音符条：dur 毫秒后落到位 */
+function spawnRain(midi: number, durMs: number): void {
+	const id = ++rainSeq;
+	const sec = Math.max(0.18, durMs / 1000);
+	rain = [
+		...rain.slice(-46),
+		{
+			id,
+			x: keyXPercent(midi),
+			height: Math.min(150, 20 + sec * 90),
+			dur: durMs,
+		},
+	];
+	window.setTimeout(() => {
+		rain = rain.filter((r) => r.id !== id);
+	}, durMs + 260);
+}
 
-	function hoverPointer(e: PointerEvent, midi: number): void {
-		if (!pointerDown) return;
-		// 滑奏：换音就关掉旧音
-		release(midi);
-		noteOn(midi, labelFor(midi) || "指针");
-	}
-
-	function releasePointer(e: PointerEvent, midi: number): void {
-		e.preventDefault();
-		pointerDown = false;
-		noteOff(midi);
-	}
-
-	function releasePointerGlobal(): void {
-		if (!pointerDown) return;
-		pointerDown = false;
-		allNotesOff();
-	}
-
-	onMount(() => {
-		window.addEventListener("keydown", onKeyDown);
-		window.addEventListener("keyup", onKeyUp);
-		window.addEventListener("blur", allNotesOff);
-		window.addEventListener("pointerup", releasePointerGlobal);
-		return () => {
-			window.removeEventListener("keydown", onKeyDown);
-			window.removeEventListener("keyup", onKeyUp);
-			window.removeEventListener("blur", allNotesOff);
-			window.			removeEventListener("pointerup", releasePointerGlobal);
-			stopPlayback();
-			allNotesOff();
-			ctx?.close();
-			ctx = null;
+/** 命中星芒：以对应琴键为圆心径向迸发 */
+function spawnSparks(midi: number): void {
+	if (sparkCount <= 0) return;
+	const x = keyXPercent(midi);
+	const batch: Spark[] = Array.from({ length: sparkCount }, (_, i) => {
+		const angle =
+			((360 / sparkCount) * i + Math.random() * 24) * (Math.PI / 180);
+		const dist = 22 + Math.random() * 34;
+		return {
+			id: ++sparkSeq,
+			x,
+			tx: Math.cos(angle) * dist,
+			ty: Math.sin(angle) * dist * 0.7,
+			delay: Math.random() * 70,
+			size: 3 + Math.random() * 4,
 		};
 	});
+	sparks = [...sparks.slice(-160), ...batch];
+	const ids = new Set(batch.map((s) => s.id));
+	window.setTimeout(() => {
+		sparks = sparks.filter((s) => !ids.has(s.id));
+	}, 1100);
+}
 
-	const WAVES: { id: typeof wave; name: string }[] = [
-		{ id: "triangle", name: "三角" },
-		{ id: "sine", name: "正弦" },
-		{ id: "sawtooth", name: "锯齿" },
-		{ id: "square", name: "方波" },
-	];
+function clearVisuals(): void {
+	for (const id of rainTimers) window.clearTimeout(id);
+	rainTimers = [];
+	rain = [];
+	sparks = [];
+	nextRainIndex = 0;
+}
 
-	/** 88 键概览条：A0(21) 到 C8(108)，共 52 个白键 */
-	const OVERVIEW_START = 21;
-	const OVERVIEW_WHITE = 52;
-	const OVERVIEW_KEYS = Array.from({ length: OVERVIEW_WHITE }, (_, i) => i);
-	const LAYER_LIST = Array.from({ length: LAYERS }, (_, i) => i);
+let sparkCount = $state(10);
 
-	/** 某个音在 88 键概览上的横向位置（百分比）；超出 88 键返回 -1 */
-	function overviewX(midi: number): number {
-		if (midi < OVERVIEW_START || midi > 108) return -1;
-		let n = 0;
-		for (let m = OVERVIEW_START; m < midi; m++) {
-			if (WHITE_SEMITONES.includes(((m % 12) + 12) % 12)) n += 1;
-		}
-		return (n / OVERVIEW_WHITE) * 100;
+/** 光带强度：按同时发声的音数算，0–1 */
+const power = $derived(Math.min(1, active.length / 6));
+
+/* ============================================================
+ * 电脑键盘输入
+ * ==========================================================*/
+function onKeyDown(e: KeyboardEvent): void {
+	if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+
+	// 空格：延音
+	if (e.code === "Space") {
+		e.preventDefault();
+		if (!sustain) setSustain(true);
+		return;
+	}
+	// [ ]：在两层键位之间切换（低音区 / 高音区）
+	if (e.code === "BracketLeft") {
+		e.preventDefault();
+		allNotesOff();
+		layer = Math.max(0, layer - 1);
+		return;
+	}
+	if (e.code === "BracketRight") {
+		e.preventDefault();
+		allNotesOff();
+		layer = Math.min(LAYERS - 1, layer + 1);
+		return;
+	}
+	// ↑ ↓：整体移调
+	if (e.code === "ArrowUp") {
+		e.preventDefault();
+		shiftOctave(1);
+		return;
+	}
+	if (e.code === "ArrowDown") {
+		e.preventDefault();
+		shiftOctave(-1);
+		return;
 	}
 
-	const overviewWindow = $derived.by(() => {
-		const left = overviewX(baseMidi);
-		const right = overviewX(baseMidi + RANGE);
-		if (left < 0 || right < 0) return { left: 0, width: 100 };
-		return { left, width: Math.max(2, right - left) };
-	});
+	const offset = currentScheme.map[e.code];
+	if (offset === undefined) return;
+	const midi = layerStart + offset;
+	if (midi < layerStart || midi > layerEnd) return;
+	e.preventDefault();
+	noteOn(midi, labelOf(e.code));
+}
+
+function onKeyUp(e: KeyboardEvent): void {
+	if (e.code === "Space") {
+		if (sustain) setSustain(false);
+		return;
+	}
+	const offset = currentScheme.map[e.code];
+	if (offset === undefined) return;
+	const midi = layerStart + offset;
+	if (midi < layerStart || midi > layerEnd) return;
+	e.preventDefault();
+	// 延音期间可能有别的键接管了同一音，这里只在没有其他声源时保持
+	if (sustain) {
+		const stillHeld = Object.entries(currentScheme.map).some(
+			([code, off]) =>
+				code !== e.code && baseMidi + off === midi && isActive(midi),
+		);
+		if (!stillHeld) noteOff(midi);
+		return;
+	}
+	noteOff(midi);
+}
+
+/* ============================================================
+ * 鼠标 / 触摸输入（支持按住滑奏）
+ * ==========================================================*/
+let pointerDown = false;
+
+/** 鼠标/触摸的力度：点在琴键靠下的位置更响（和真钢琴的手感一致） */
+function pointerVelocity(e: PointerEvent): number {
+	const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+	if (!rect || rect.height <= 0) return touch;
+	const rel = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+	return Math.min(1, Math.max(0.3, 0.35 + rel * 0.75));
+}
+
+function pressPointer(e: PointerEvent, midi: number): void {
+	e.preventDefault();
+	// 不使用 setPointerCapture：否则 pointerenter 不会派发到别的琴键上滑奏会失效
+	pointerDown = true;
+	noteOn(midi, labelFor(midi) || "指针", pointerVelocity(e));
+}
+
+function hoverPointer(e: PointerEvent, midi: number): void {
+	if (!pointerDown) return;
+	// 滑奏：换音就关掉旧音
+	release(midi);
+	noteOn(midi, labelFor(midi) || "指针", pointerVelocity(e));
+}
+
+function releasePointer(e: PointerEvent, midi: number): void {
+	e.preventDefault();
+	pointerDown = false;
+	noteOff(midi);
+}
+
+function releasePointerGlobal(): void {
+	if (!pointerDown) return;
+	pointerDown = false;
+	allNotesOff();
+}
+
+onMount(() => {
+	void (async () => {
+		// 清单只是一份小 JSON，先拿到就能知道样本总量并开始排队预热；
+		// AudioContext 得等用户第一次交互才建（浏览器自动播放策略）
+		bankReady = await bank.loadManifest();
+		bankBroken = !bankReady;
+		bankTotal = bank.totalCount;
+		prewarmSamples();
+	})();
+
+	window.addEventListener("keydown", onKeyDown);
+	window.addEventListener("keyup", onKeyUp);
+	window.addEventListener("blur", allNotesOff);
+	window.addEventListener("pointerup", releasePointerGlobal);
+	return () => {
+		window.removeEventListener("keydown", onKeyDown);
+		window.removeEventListener("keyup", onKeyUp);
+		window.removeEventListener("blur", allNotesOff);
+		window.removeEventListener("pointerup", releasePointerGlobal);
+		stopPlayback();
+		allNotesOff();
+		ctx?.close();
+		ctx = null;
+		bank.dispose();
+	};
+});
+
+/** 音源状态：顶栏与设置面板共用一句话 */
+const sourceLabel = $derived.by(() => {
+	if (source === "synth") return "合成器";
+	if (bankBroken) return "采样不可用";
+	if (bankTotal > 0 && bankLoaded >= bankTotal) return "采样已就绪";
+	return `采样 ${bankLoaded}/${bankTotal}`;
+});
+
+/** 力度对应的层名，用于提示当前用的是哪一层 */
+const LAYER_HINT: Record<PianoLayer, string> = {
+	pp: "很轻",
+	mp: "轻",
+	mf: "中强",
+	ff: "强",
+};
+
+const WAVES: { id: typeof wave; name: string }[] = [
+	{ id: "triangle", name: "三角" },
+	{ id: "sine", name: "正弦" },
+	{ id: "sawtooth", name: "锯齿" },
+	{ id: "square", name: "方波" },
+];
+
+/** 88 键概览条：A0(21) 到 C8(108)，共 52 个白键 */
+const OVERVIEW_START = 21;
+const OVERVIEW_WHITE = 52;
+const OVERVIEW_KEYS = Array.from({ length: OVERVIEW_WHITE }, (_, i) => i);
+const LAYER_LIST = Array.from({ length: LAYERS }, (_, i) => i);
+
+/** 某个音在 88 键概览上的横向位置（百分比）；超出 88 键返回 -1 */
+function overviewX(midi: number): number {
+	if (midi < OVERVIEW_START || midi > 108) return -1;
+	let n = 0;
+	for (let m = OVERVIEW_START; m < midi; m++) {
+		if (WHITE_SEMITONES.includes(((m % 12) + 12) % 12)) n += 1;
+	}
+	return (n / OVERVIEW_WHITE) * 100;
+}
+
+const overviewWindow = $derived.by(() => {
+	const left = overviewX(baseMidi);
+	const right = overviewX(baseMidi + RANGE);
+	if (left < 0 || right < 0) return { left: 0, width: 100 };
+	return { left, width: Math.max(2, right - left) };
+});
 </script>
 
 <div class="piano" class:theme-neon={stageTheme === "neon"}>
@@ -723,11 +993,12 @@
 	<header class="piano__bar">
 		<div class="piano__brand">
 			<h1>键盘钢琴</h1>
-			<p>电脑键盘直接弹 · 4 个八度 · 24 复音 · 曲库 {PIANO_SONGS.length} 首 · 无音频文件</p>
+			<p>电脑键盘直接弹 · 4 个八度 · 24 复音 · 曲库 {PIANO_SONGS.length} 首 · 施坦威采样</p>
 		</div>
 
 		<div class="piano__meters">
 			<span class="piano__meter"><i>音域</i><b>{octaveLabel}</b></span>
+			<span class="piano__meter"><i>音源</i><b>{sourceLabel}</b></span>
 			<span class="piano__meter"><i>复音</i><b>{active.length} / {MAX_VOICES}</b></span>
 			<span class="piano__meter"><i>键位</i><b>{currentScheme.name}</b></span>
 			<span class="piano__meter"><i>层</i><b>{layerLabel}</b></span>
@@ -775,6 +1046,36 @@
 	{#if showSettings}
 		<section class="piano__settings">
 			<div class="piano__field">
+				<span class="piano__label">音源</span>
+				<div class="piano__chips">
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={source === "sample"}
+						onclick={() => setSource("sample")}
+					>
+						采样 · 施坦威
+					</button>
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={source === "synth"}
+						onclick={() => setSource("synth")}
+					>
+						合成器
+					</button>
+				</div>
+				<p class="piano__hint">
+					{#if bankBroken}
+						样本清单没拿到，已退回合成音源。
+					{:else}
+						施坦威采样（AKAI 录制 · 公有领域 · sfzinstruments 整理），4 个力度层随弹随载：{bankLoaded}
+						/ {bankTotal} 已就绪；样本没到位时先用合成音顶上，不会没声音。
+					{/if}
+				</p>
+			</div>
+
+			<div class="piano__field">
 				<span class="piano__label">键位方案</span>
 				<div class="piano__chips">
 					{#each SCHEMES as s (s.id)}
@@ -805,7 +1106,7 @@
 						</button>
 					{/each}
 				</div>
-				<p class="piano__hint">两个振荡器叠加，一个微失谐，再经过低通滤波</p>
+				<p class="piano__hint">两个振荡器叠加，一个微失谐，再经过低通滤波（仅合成音源下生效）</p>
 			</div>
 
 			<div class="piano__field">
@@ -852,6 +1153,27 @@
 					/>
 					<b class="piano__value">{Math.round(volume * 100)}%</b>
 				</div>
+			</div>
+
+			<div class="piano__field">
+				<span class="piano__label">力度</span>
+				<div class="piano__chips">
+					<input
+						class="piano__range"
+						type="range"
+						min="0.15"
+						max="1"
+						step="0.01"
+						value={touch}
+						oninput={(e) => setTouch(Number(e.currentTarget.value))}
+					/>
+					<b class="piano__value">
+						{Math.round(touch * 100)}% · {LAYER_HINT[bank.layerForVelocity(touch)]}
+					</b>
+				</div>
+				<p class="piano__hint">
+					采样音源按力度选层（很轻 / 轻 / 中强 / 强）；鼠标点琴键时按点击位置决定力度，越靠下越响
+				</p>
 			</div>
 
 			<div class="piano__field">
@@ -1057,6 +1379,15 @@
 				</span>
 			{/each}
 		</div>
+		<span class="piano__credit">
+			采样钢琴音色：
+			<a
+				href="https://github.com/sfzinstruments/SplendidGrandPiano"
+				target="_blank"
+				rel="noreferrer">SplendidGrandPiano</a
+			>
+			（AKAI 于 2000 年以公有领域释出，sfzinstruments 整理）；合成音色、混响与舞台视觉为本站自研
+		</span>
 	</footer>
 </div>
 
@@ -1447,6 +1778,22 @@
 	.piano__legend-item.is-black {
 		border-color: rgba(255, 255, 255, 0.06);
 		background: rgba(0, 0, 0, 0.25);
+	}
+
+	.piano__credit {
+		flex: 1 1 100%;
+		font-size: 10px;
+		line-height: 1.7;
+		color: rgba(255, 255, 255, 0.3);
+	}
+
+	.piano__credit a {
+		color: rgba(240, 196, 143, 0.75);
+		text-decoration: none;
+	}
+
+	.piano__credit a:hover {
+		text-decoration: underline;
 	}
 
 	/* ── 飞出的音符 ── */
