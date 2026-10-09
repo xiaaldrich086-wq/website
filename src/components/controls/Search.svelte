@@ -6,7 +6,8 @@ import { onMount } from "svelte";
 import Icon from "@/components/common/Icon.svelte";
 import type { SearchResult } from "@/global";
 import { FLOATING_PANEL_CLOSE_EVENT } from "@/utils/floating-panel-utils";
-import { url as formatUrl, getSearchUrl } from "@/utils/url-utils";
+import { prewarmSearchIndex, searchPostIndex } from "@/utils/search-fallback";
+import { getSearchUrl } from "@/utils/url-utils";
 
 // --- State ---
 let keywordDesktop = "";
@@ -17,20 +18,8 @@ let initialized = false;
 let debounceTimer: NodeJS.Timeout;
 let searchRequestId = 0;
 
-// --- Mocks for Dev Mode ---
-const fakeResult: SearchResult[] = [
-	{
-		url: formatUrl("/"),
-		meta: { title: "This Is a Fake Search Result" },
-		excerpt:
-			"Because Pagefind cannot work in the <mark>dev</mark> environment.",
-	},
-	{
-		url: formatUrl("/"),
-		meta: { title: "If You Want to Test the Search" },
-		excerpt: "Try running <mark>npm build && npm preview</mark> instead.",
-	},
-];
+// 检索数据源：生产构建走 Pagefind 索引；dev 下 / Pagefind 不可用时回落到
+// 本地文章元数据索引（见 utils/search-fallback.ts），保证输入一定有真实反馈。
 
 // --- UI Logic ---
 // pagefind.js 是按需加载的（见 Navbar.astro），搜索 UI 一被碰到就触发。
@@ -114,8 +103,9 @@ const search = async (keyword: string, isDesktop: boolean): Promise<void> => {
 				searchResults = await Promise.all(
 					response.results.map((item) => item.data()),
 				);
-			} else if (import.meta.env.DEV) {
-				searchResults = fakeResult;
+			} else {
+				// dev 或 Pagefind 未就绪：回落到本地文章元数据索引
+				searchResults = await searchPostIndex(keyword);
 			}
 
 			if (requestId !== searchRequestId) return;
@@ -138,6 +128,9 @@ const search = async (keyword: string, isDesktop: boolean): Promise<void> => {
 
 // --- Initialization onMount ---
 onMount(() => {
+	// 预热本地索引：无论最终走 Pagefind 还是兜底索引，首次输入都能立刻出结果
+	prewarmSearchIndex();
+
 	const initializePagefind = () => {
 		initialized = true;
 		if (keywordDesktop) search(keywordDesktop, true);
@@ -145,7 +138,7 @@ onMount(() => {
 	};
 
 	if (import.meta.env.DEV) {
-		console.log("Pagefind mock enabled in development mode.");
+		// dev 没有 Pagefind 索引，直接进入可用状态（检索走本地索引兜底）
 		initializePagefind();
 	} else {
 		if (window.pagefind) {
