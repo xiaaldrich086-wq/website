@@ -888,7 +888,10 @@ function tick(): void {
 			missIndex += 1;
 		}
 		// 只标第一颗漏掉的键：连漏时闪一排在视觉上反而是噪音
-		if (missedMidi !== null) markMiss(missedMidi);
+		if (missedMidi !== null) {
+			markMiss(missedMidi);
+			spawnTrace(missedMidi, "miss");
+		}
 	}
 
 	songPos = elapsed;
@@ -1075,6 +1078,11 @@ let comboMilestone = $state<{ value: number; id: number } | null>(null);
 let newRecord = $state(false);
 /** 当前"曲子 + 模式 + 窗口"下的最佳成绩 */
 let best = $state<BestScore | null>(null);
+/** 结算里的分数滚动值：揭开时数上去，比直接蹦出一个数字有仪式感 */
+let scoreShown = $state(0);
+/** 判定线上一闪而过的痕迹：命中留金痕、漏掉留灰痕 */
+let traces = $state<{ id: number; x: number; grade: Grade }[]>([]);
+let traceSeq = 0;
 /** 谱面是纯数据、不参与渲染，所以不用 $state */
 let chart: ChartNote[] = [];
 let missIndex = 0;
@@ -1090,6 +1098,80 @@ const accNow = $derived(accuracy(judge));
 const scoreKey = $derived(
 	bestKey(track?.songId ?? "take", gameMode, gameWindow),
 );
+
+/**
+ * 开局准备卡的内容：倒计时那三秒里，把"这首曲子要按哪些键"先说清楚 ——
+ * 比只飘一个数字有用得多（层已经在这之前对齐过了）。
+ */
+const readyInfo = $derived.by(() => {
+	const t = track;
+	if (!t || !judging) return null;
+	const midis = [
+		...new Set(
+			t.events.filter((e) => e.midi !== null).map((e) => e.midi as number),
+		),
+	].sort((a, b) => a - b);
+	if (midis.length === 0) return null;
+	const keys = [...new Set(midis.map((m) => labelFor(m)).filter(Boolean))];
+	const info = t.songId ? songInfo.get(t.songId) : undefined;
+	const stars = info?.stars ?? difficultyOf(t.events, 60 / tempo).stars;
+	return {
+		title: t.title,
+		meta: `${t.artist} · ${tempo} BPM · 难度 ${starText(stars)} · ${midis.length} 个音`,
+		range: `${noteName(midis[0])} – ${noteName(midis[midis.length - 1])}`,
+		keys: keys.join(" "),
+	};
+});
+
+/** 结算明细的顺序与标签（和判定档位一一对应） */
+const RESULT_ROWS: { grade: Grade; label: string }[] = [
+	{ grade: "perfect", label: "完美" },
+	{ grade: "good", label: "好" },
+	{ grade: "ok", label: "差" },
+	{ grade: "wrong", label: "错音" },
+	{ grade: "miss", label: "漏" },
+];
+
+/** 各档的标识色：判定提示、明细条、判定线痕迹共用一套，免得各写各的 */
+const GRADE_COLOR: Record<Grade, string> = {
+	perfect: "var(--piano-accent)",
+	good: "#7fd2e8",
+	ok: "#c9c2b4",
+	wrong: "#ff9b8a",
+	miss: "#8d867e",
+};
+
+/** 明细条的长度：按各类占比画，非零至少给一点宽度免得看不见 */
+function resultBarWidth(count: number): number {
+	const total = RESULT_ROWS.reduce(
+		(sum, row) => sum + judge.counts[row.grade],
+		0,
+	);
+	if (total === 0) return 0;
+	if (count === 0) return 0;
+	return Math.max(6, Math.round((count / total) * 100));
+}
+
+/** 判定线上的痕迹：命中金光、漏音灰痕，落到对应琴键的位置 */
+function spawnTrace(midi: number, grade: Grade): void {
+	const id = ++traceSeq;
+	traces = [...traces.slice(-14), { id, x: keyXPercent(midi), grade }];
+	window.setTimeout(() => {
+		traces = traces.filter((t) => t.id !== id);
+	}, 520);
+}
+
+/** 结算里的分数从 0 滚到目标值（约 0.7 秒），给结果一个"揭晓"的过程 */
+function countUpTo(target: number): void {
+	scoreShown = 0;
+	const start = performance.now();
+	const step = (now: number): void => {
+		const p = Math.min(1, (now - start) / 700);
+		scoreShown = Math.round(target * (1 - (1 - p) ** 3));
+		if (p < 1) requestAnimationFrame(step);
+	};
+	requestAnimationFrame(step);
+}
 
 function refreshBest(): void {
 	best = gameMode === "off" ? null : loadBest(scoreKey);
@@ -1157,8 +1239,12 @@ function startGame(mode: GameMode): void {
 	flashes = [];
 	comboMilestone = null;
 	missKey = null;
+	traces = [];
+	scoreShown = 0;
 	clearLoop();
 	stopPlayback();
+	// 先把音域与可弹层对齐：倒计时里的"要用的键"才报得准，也开始就落在对的地方
+	fitEventsToRange(next.events);
 	chart = buildChart(next.events, 60 / tempo);
 	missIndex = 0;
 	refreshBest();
@@ -1194,6 +1280,8 @@ function exitGame(): void {
 	flashes = [];
 	comboMilestone = null;
 	missKey = null;
+	traces = [];
+	scoreShown = 0;
 	stopPlayback();
 }
 
@@ -1215,6 +1303,7 @@ function finishGame(): void {
 	});
 	best = loadBest(scoreKey);
 	showResult = true;
+	countUpTo(sum.score);
 }
 
 /** 手动按键 → 判定（跟弹 / 独奏下生效） */
@@ -1224,6 +1313,7 @@ function judgePress(midi: number): void {
 	const { grade } = resolvePress(chart, midi, at, windows);
 	judge = applyGrade(judge, grade);
 	flashJudge(grade);
+	spawnTrace(midi, grade);
 	if (grade !== "wrong" && grade !== "miss") celebrate(judge.combo);
 }
 
@@ -2465,64 +2555,31 @@ const overviewWindow = $derived.by(() => {
 		</div>
 	{/if}
 
-	<!-- 游戏条：进行中显示实时数据，跑完就地变成结算（不遮挡琴键） -->
+	<!-- 游戏条：对局中的实时数据。结算不再挤在这里，改成居中的浮层 -->
 	{#if judging}
-		<div class="piano__hud" class:is-result={showResult}>
-			{#if result}
-				<b class="piano__result-rank" class:is-s={result.rank === "S"}>{result.rank}</b>
-				<span class="piano__hud-item">
-					<i>分数</i>
-					<b>{result.score}</b>
-					{#if newRecord}<em class="piano__record">新纪录</em>{/if}
-				</span>
-				<span class="piano__hud-item"><i>最高连击</i><b>{result.maxCombo}</b></span>
-				<span class="piano__hud-item">
-					<i>准确率</i>
-					<b>{Math.round(result.acc * 100)}%</b>
-				</span>
-				<span class="piano__hud-detail">
-					完美 {result.counts.perfect} · 好 {result.counts.good} · 差 {result.counts
-						.ok} · 错音 {result.counts.wrong} · 漏 {result.counts.miss}
-				</span>
-				<div class="piano__hud-actions">
-					<button
-						type="button"
-						class="piano__btn piano__btn--gold"
-						onclick={() => startGame(gameMode)}
-					>
-						再来一次
-					</button>
-					<button type="button" class="piano__btn" onclick={listenAgain}>听一遍</button>
-					<button type="button" class="piano__btn" onclick={exitGame}>退出</button>
-				</div>
-			{:else}
-				<span class="piano__hud-item">
-					<i>分数</i>
-					<b>{judge.score}</b>
-				</span>
-				<span class="piano__hud-item" class:is-hot={judge.combo >= 10}>
-					<i>连击</i>
-					<b>{judge.combo}</b>
-				</span>
-				<span class="piano__hud-item">
-					<i>准确率</i>
-					<b>{Math.round(accNow * 100)}%</b>
-				</span>
-				<span class="piano__hud-detail">
-					完美 {judge.counts.perfect} · 好 {judge.counts.good} · 差 {judge.counts.ok} · 错音 {judge
-						.counts.wrong} · 漏 {judge.counts.miss}
-				</span>
-				<span class="piano__hud-mode">
-					{gameMode === "solo" ? "独奏" : "跟弹"} · {WINDOW_LABEL[gameWindow]}窗口
-				</span>
-				{#if best}
-					<span class="piano__hud-best">最佳 {best.score}（{best.rank}）</span>
-				{/if}
-				<div class="piano__hud-actions">
-					<button type="button" class="piano__btn" onclick={() => startGame(gameMode)}>重来</button>
-					<button type="button" class="piano__btn" onclick={exitGame}>退出游戏</button>
-				</div>
+		<div class="piano__hud">
+			<span class="piano__hud-item">
+				<i>分数</i>
+				<b>{judge.score}</b>
+			</span>
+			<span class="piano__hud-item">
+				<i>准确率</i>
+				<b>{Math.round(accNow * 100)}%</b>
+			</span>
+			<span class="piano__hud-detail">
+				完美 {judge.counts.perfect} · 好 {judge.counts.good} · 差 {judge.counts.ok} · 错音 {judge
+					.counts.wrong} · 漏 {judge.counts.miss}
+			</span>
+			<span class="piano__hud-mode">
+				{gameMode === "solo" ? "独奏" : "跟弹"} · {WINDOW_LABEL[gameWindow]}窗口
+			</span>
+			{#if best}
+				<span class="piano__hud-best">最佳 {best.score}（{best.rank}）</span>
 			{/if}
+			<div class="piano__hud-actions">
+				<button type="button" class="piano__btn" onclick={() => startGame(gameMode)}>重来</button>
+				<button type="button" class="piano__btn" onclick={exitGame}>退出游戏</button>
+			</div>
 		</div>
 	{/if}
 
@@ -2572,16 +2629,24 @@ const overviewWindow = $derived.by(() => {
 
 	<!-- 3D 舞台：键盘带透视倾角，音符从对应琴键上方弹出 -->
 	<div class="piano__stage" class:is-sustain={sustain}>
-		<!-- 开局倒计时：点一下取消 -->
-		{#if countdown > 0}
+		<!-- 开局准备：三秒里先说清"这首曲子要按哪些键"，点一下取消 -->
+		{#if countdown > 0 && readyInfo}
 			<button
 				type="button"
-				class="piano__countdown"
+				class="piano__ready"
 				title="点一下取消这一局"
 				onclick={exitGame}
 			>
-				{countdown}
-				<span class="piano__countdown-tip">点这里取消</span>
+				<span class="piano__ready-count">{countdown}</span>
+				<span class="piano__ready-body">
+					<b class="piano__ready-title">{readyInfo.title}</b>
+					<span class="piano__ready-meta">{readyInfo.meta}</span>
+					<span class="piano__ready-keys">
+						<i>{readyInfo.range}</i>
+						<b>{readyInfo.keys}</b>
+					</span>
+					<span class="piano__ready-tip">点这里取消</span>
+				</span>
 			</button>
 		{/if}
 		<!-- 判定提示：叠着显示，快速连打时才看得清 -->
@@ -2592,12 +2657,27 @@ const overviewWindow = $derived.by(() => {
 						class="piano__judge"
 						class:is-perfect={f.grade === "perfect"}
 						class:is-good={f.grade === "good"}
-						class:is-bad={f.grade === "wrong" || f.grade === "miss"}
+						class:is-ok={f.grade === "ok"}
+						class:is-wrong={f.grade === "wrong"}
+						class:is-miss={f.grade === "miss"}
 					>
 						{f.text}
 					</span>
 				{/each}
 			</div>
+		{/if}
+		<!-- 连击：数字当主角，每涨一次弹一下（{#key} 让它重建，动画才会重播） -->
+		{#if judging && !showResult && judge.combo >= 3}
+			{#key judge.combo}
+				<span
+					class="piano__combo"
+					class:is-hot={judge.combo >= 10}
+					class:is-fire={judge.combo >= 25}
+				>
+					<b>{judge.combo}</b>
+					<i>连击</i>
+				</span>
+			{/key}
 		{/if}
 		<!-- 连击里程碑 -->
 		{#if comboMilestone}
@@ -2607,6 +2687,20 @@ const overviewWindow = $derived.by(() => {
 		<!-- 舞台：琴键上方的空间，落下的音符条 / 命中星芒 / 光带都在这一层 -->
 		<div class="piano__rain-area" aria-hidden="true">
 			<div class="piano__beam" class:is-on={isPlaying} style={`--power:${power}`}></div>
+			<!-- 判定线上的一闪：命中留金痕、错音红痕、漏音灰痕 -->
+			<div class="piano__traces">
+				{#each traces as t (t.id)}
+					<span
+						class="piano__trace"
+						class:is-perfect={t.grade === "perfect"}
+						class:is-good={t.grade === "good"}
+						class:is-ok={t.grade === "ok"}
+						class:is-wrong={t.grade === "wrong"}
+						class:is-miss={t.grade === "miss"}
+						style={`left:${t.x}%`}
+					></span>
+				{/each}
+			</div>
 			<div class="piano__rain">
 				{#each rain as r (r.id)}
 					<span
@@ -2711,6 +2805,62 @@ const overviewWindow = $derived.by(() => {
 			（AKAI 于 2000 年以公有领域释出，sfzinstruments 整理）；合成音色、混响与舞台视觉为本站自研
 		</span>
 	</footer>
+
+	<!-- 结算：居中浮层。评级先揭示、分数滚动，再给分项与最佳对比 -->
+	{#if showResult && result}
+		<div class="piano__result" role="dialog" aria-label="本局结算">
+			<button
+				type="button"
+				class="piano__result-scrim"
+				aria-label="关闭结算"
+				onclick={exitGame}
+			></button>
+			<div class="piano__result-panel">
+				<span
+					class="piano__result-rank"
+					class:is-s={result.rank === "S"}
+					class:is-a={result.rank === "A"}
+				>
+					{result.rank}
+				</span>
+				<span class="piano__result-title">{track?.title ?? "这一局"}</span>
+				<span class="piano__result-meta">
+					{gameMode === "solo" ? "独奏" : "跟弹"} · {WINDOW_LABEL[gameWindow]}窗口
+					{#if newRecord}<em class="piano__record">新纪录</em>{/if}
+				</span>
+				<div class="piano__result-score"><b>{scoreShown}</b><i>分</i></div>
+				<div class="piano__result-facts">
+					<span><i>准确率</i><b>{Math.round(result.acc * 100)}%</b></span>
+					<span><i>最高连击</i><b>{result.maxCombo}</b></span>
+					<span><i>最佳</i><b>{best ? `${best.score}（${best.rank}）` : "—"}</b></span>
+				</div>
+				<ul class="piano__result-bars">
+					{#each RESULT_ROWS as row (row.grade)}
+						<li class:is-zero={result.counts[row.grade] === 0}>
+							<i>{row.label}</i>
+							<span class="piano__result-track">
+								<b
+									style={`width:${resultBarWidth(result.counts[row.grade])}%;background:${GRADE_COLOR[row.grade]}`}
+								></b>
+							</span>
+							<em>{result.counts[row.grade]}</em>
+						</li>
+					{/each}
+				</ul>
+				<div class="piano__result-actions">
+					<button
+						type="button"
+						class="piano__btn piano__btn--gold"
+						onclick={() => startGame(gameMode)}
+					>
+						再来一次
+					</button>
+					<button type="button" class="piano__btn" onclick={listenAgain}>听一遍</button>
+					<button type="button" class="piano__btn" onclick={exitGame}>退出</button>
+				</div>
+			</div>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -4156,7 +4306,9 @@ const overviewWindow = $derived.by(() => {
 		animation: judge-pop 0.64s cubic-bezier(0.22, 0.68, 0.32, 1) forwards;
 	}
 
+	/* 分档配色与 GRADE_COLOR 同一套：完美金、好青、差灰、错音红、漏暗 */
 	.piano__judge.is-perfect {
+		font-size: 21px;
 		color: #ffe6b8;
 		text-shadow: 0 0 18px var(--piano-glow);
 	}
@@ -4165,8 +4317,16 @@ const overviewWindow = $derived.by(() => {
 		color: #d9f2ff;
 	}
 
-	.piano__judge.is-bad {
+	.piano__judge.is-ok {
+		color: #cfc8ba;
+	}
+
+	.piano__judge.is-wrong {
 		color: #ff9b8a;
+	}
+
+	.piano__judge.is-miss {
+		color: #8d867e;
 	}
 
 	@keyframes judge-pop {
@@ -4188,20 +4348,220 @@ const overviewWindow = $derived.by(() => {
 		}
 	}
 
-	/* 开局倒计时 */
-	.piano__countdown {
+	/* 开局准备卡：横着放，好待在瀑布区里不压住琴键（点一下取消） */
+	.piano__ready {
 		position: absolute;
 		left: 50%;
-		top: 18%;
+		top: 3%;
 		z-index: 6;
-		font-size: clamp(48px, 9vh, 76px);
+		display: flex;
+		flex-direction: row;
+		gap: 14px;
+		align-items: center;
+		padding: 10px 18px;
+		border: 1px solid rgba(232, 167, 101, 0.35);
+		border-radius: 16px;
+		background: rgba(12, 8, 5, 0.86);
+		backdrop-filter: blur(10px);
+		color: rgba(255, 255, 255, 0.9);
+		transform: translateX(-50%);
+		cursor: pointer;
+		animation: ready-in 0.32s cubic-bezier(0.22, 0.68, 0.32, 1);
+	}
+
+	.piano__ready-count {
+		font-size: clamp(30px, 4.6vh, 42px);
 		font-weight: 800;
 		line-height: 1;
-		color: rgba(255, 255, 255, 0.92);
-		text-shadow: 0 0 40px var(--piano-glow);
+		color: #fff;
+		text-shadow: 0 0 30px var(--piano-glow);
+		animation: count-pop 0.8s ease-out;
+	}
+
+	.piano__ready-body {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		align-items: flex-start;
+		text-align: left;
+	}
+
+	.piano__ready-title {
+		font-size: 14px;
+		font-weight: 700;
+		color: rgba(245, 214, 173, 0.98);
+	}
+
+	.piano__ready-meta,
+	.piano__ready-tip {
+		font-size: 10px;
+		color: rgba(255, 255, 255, 0.42);
+	}
+
+	/* 要用的键：准备好手的位置比知道曲名更实用 */
+	.piano__ready-keys {
+		display: inline-flex;
+		gap: 8px;
+		align-items: baseline;
+		margin: 2px 0;
+		padding: 4px 10px;
+		border-radius: 9px;
+		background: rgba(245, 214, 173, 0.1);
+	}
+
+	.piano__ready-keys i {
+		font-style: normal;
+		font-size: 11px;
+		color: rgba(255, 255, 255, 0.55);
+	}
+
+	.piano__ready-keys b {
+		font-size: 14px;
+		font-weight: 800;
+		letter-spacing: 0.1em;
+		color: rgb(255 231 194 / 0.98);
+		text-shadow: 0 0 14px var(--piano-glow);
+	}
+
+	@keyframes ready-in {
+		from {
+			opacity: 0;
+			transform: translate(-50%, -10px) scale(0.96);
+		}
+		to {
+			opacity: 1;
+			transform: translate(-50%, 0) scale(1);
+		}
+	}
+
+	/* 连击：数字当主角。每涨一次 {#key} 会重建元素，动画于是重播 */
+	.piano__combo {
+		position: absolute;
+		left: 50%;
+		bottom: 42%;
+		z-index: 4;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		line-height: 1;
 		transform: translateX(-50%);
 		pointer-events: none;
-		animation: count-pop 0.8s ease-out;
+		animation: combo-pop 0.28s cubic-bezier(0.22, 0.68, 0.32, 1);
+	}
+
+	.piano__combo b {
+		font-size: clamp(30px, 5vh, 44px);
+		font-weight: 800;
+		color: rgba(255, 255, 255, 0.95);
+		text-shadow: 0 0 22px var(--piano-glow);
+	}
+
+	.piano__combo i {
+		margin-top: 2px;
+		font-style: normal;
+		font-size: 11px;
+		letter-spacing: 0.3em;
+		color: rgba(245, 214, 173, 0.7);
+	}
+
+	.piano__combo.is-hot b {
+		color: #fff;
+		text-shadow:
+			0 0 26px var(--piano-glow),
+			0 0 60px var(--piano-accent-soft);
+	}
+
+	.piano__combo.is-fire b {
+		animation: combo-fire 0.9s ease-in-out infinite alternate;
+	}
+
+	@keyframes combo-pop {
+		0% {
+			opacity: 0.4;
+			transform: translateX(-50%) scale(0.82);
+		}
+		60% {
+			transform: translateX(-50%) scale(1.12);
+		}
+		100% {
+			opacity: 1;
+			transform: translateX(-50%) scale(1);
+		}
+	}
+
+	@keyframes combo-fire {
+		from {
+			filter: brightness(1);
+		}
+		to {
+			filter: brightness(1.35) saturate(1.15);
+		}
+	}
+
+	/* 判定线上的一闪：命中留金痕，漏音留灰痕 */
+	.piano__traces {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 0;
+	}
+
+	.piano__trace {
+		position: absolute;
+		bottom: -48px;
+		width: 12px;
+		height: 48px;
+		margin-left: -6px;
+		border-radius: 6px;
+		background: linear-gradient(0deg, var(--piano-glow), transparent);
+		opacity: 0.85;
+		pointer-events: none;
+		animation: trace-out 0.5s ease-out forwards;
+	}
+
+	.piano__trace.is-good {
+		background: linear-gradient(0deg, #7fd2e8, transparent);
+	}
+
+	.piano__trace.is-ok {
+		background: linear-gradient(0deg, #cfc8ba, transparent);
+		opacity: 0.6;
+	}
+
+	.piano__trace.is-wrong {
+		background: linear-gradient(0deg, #ff9b8a, transparent);
+		animation: trace-shake 0.4s ease-out forwards;
+	}
+
+	.piano__trace.is-miss {
+		background: linear-gradient(0deg, #8d867e, transparent);
+		opacity: 0.5;
+	}
+
+	@keyframes trace-out {
+		0% {
+			opacity: 0.95;
+			transform: scaleY(0.5);
+		}
+		100% {
+			opacity: 0;
+			transform: scaleY(1.4);
+		}
+	}
+
+	@keyframes trace-shake {
+		0% {
+			opacity: 0.95;
+			transform: translateX(-3px);
+		}
+		35% {
+			transform: translateX(3px);
+		}
+		100% {
+			opacity: 0;
+			transform: translateX(0);
+		}
 	}
 
 	@keyframes count-pop {
@@ -4219,27 +4579,252 @@ const overviewWindow = $derived.by(() => {
 		}
 	}
 
-	/* 结算里的评级大字（现在住在游戏条里） */
+	/* ── 结算浮层：评级先揭示、分数滚动，再给分项与最佳 ── */
+	.piano__result {
+		position: fixed;
+		inset: 0;
+		z-index: 210;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 20px;
+	}
+
+	.piano__result-scrim {
+		position: absolute;
+		inset: 0;
+		border: 0;
+		background: rgba(8, 5, 3, 0.62);
+		backdrop-filter: blur(6px);
+		cursor: pointer;
+		animation: result-fade 0.28s ease-out;
+	}
+
+	.piano__result-panel {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		align-items: center;
+		width: min(92vw, 420px);
+		padding: 26px 26px 22px;
+		border: 1px solid rgba(232, 167, 101, 0.4);
+		border-radius: 20px;
+		background: linear-gradient(160deg, rgba(32, 21, 12, 0.98), rgba(14, 9, 5, 0.99));
+		box-shadow:
+			0 40px 90px -40px rgba(0, 0, 0, 0.95),
+			inset 0 0 60px -20px var(--piano-accent-soft);
+		animation: result-in 0.42s cubic-bezier(0.22, 0.68, 0.32, 1);
+	}
+
+	/* 评级：从小放大带一点旋转，S 级再套一层呼吸的光 */
 	.piano__result-rank {
-		font-size: 40px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 84px;
+		height: 84px;
+		border: 2px solid rgba(232, 167, 101, 0.55);
+		border-radius: 50%;
+		background: radial-gradient(
+			circle at 50% 30%,
+			rgba(245, 214, 173, 0.22),
+			transparent 68%
+		);
+		font-size: 44px;
 		font-weight: 800;
 		line-height: 1;
 		color: rgba(245, 214, 173, 0.95);
+		animation: rank-reveal 0.62s cubic-bezier(0.22, 0.68, 0.32, 1);
+	}
+
+	.piano__result-rank.is-a {
+		border-color: rgba(232, 167, 101, 0.75);
+		color: #ffe6b8;
 	}
 
 	.piano__result-rank.is-s {
+		border-color: #fff;
 		color: #fff;
-		text-shadow: 0 0 34px var(--piano-glow);
+		box-shadow: 0 0 40px var(--piano-glow);
+		animation:
+			rank-reveal 0.62s cubic-bezier(0.22, 0.68, 0.32, 1),
+			rank-shine 1.6s ease-in-out 0.5s infinite alternate;
 	}
 
-	/* ── 游戏条的补充部分：明细、最佳、动作 ── */
-	.piano__hud.is-result {
-		border-color: rgba(232, 167, 101, 0.55);
-		background: linear-gradient(
-			140deg,
-			rgba(232, 167, 101, 0.2),
-			rgba(255, 255, 255, 0.04)
-		);
+	@keyframes rank-reveal {
+		0% {
+			opacity: 0;
+			transform: scale(0.4) rotate(-12deg);
+		}
+		62% {
+			opacity: 1;
+			transform: scale(1.12) rotate(3deg);
+		}
+		100% {
+			transform: scale(1) rotate(0deg);
+		}
+	}
+
+	@keyframes rank-shine {
+		from {
+			box-shadow: 0 0 34px var(--piano-glow);
+		}
+		to {
+			box-shadow:
+				0 0 54px var(--piano-glow),
+				0 0 110px -6px var(--piano-accent-soft);
+		}
+	}
+
+	.piano__result-title {
+		font-size: 17px;
+		font-weight: 700;
+		color: rgba(245, 214, 173, 0.98);
+	}
+
+	.piano__result-meta {
+		font-size: 11px;
+		color: rgba(255, 255, 255, 0.45);
+	}
+
+	/* 分数：滚到目标值，等宽数字免得过程中左右跳 */
+	.piano__result-score {
+		display: flex;
+		gap: 6px;
+		align-items: baseline;
+		margin: 2px 0;
+	}
+
+	.piano__result-score b {
+		font-size: 40px;
+		font-weight: 800;
+		line-height: 1;
+		color: #fff;
+		font-variant-numeric: tabular-nums;
+		text-shadow: 0 0 26px var(--piano-glow);
+	}
+
+	.piano__result-score i {
+		font-style: normal;
+		font-size: 13px;
+		color: rgba(255, 255, 255, 0.4);
+	}
+
+	.piano__result-facts {
+		display: flex;
+		gap: 18px;
+		margin-top: 2px;
+	}
+
+	.piano__result-facts span {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		align-items: center;
+	}
+
+	.piano__result-facts i {
+		font-style: normal;
+		font-size: 10px;
+		color: rgba(255, 255, 255, 0.4);
+	}
+
+	.piano__result-facts b {
+		font-size: 14px;
+		color: rgba(245, 214, 173, 0.95);
+	}
+
+	/* 分项：一眼看出这一局强在哪、漏在哪 */
+	.piano__result-bars {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		width: 100%;
+		margin: 6px 0 2px;
+		padding: 0;
+		list-style: none;
+	}
+
+	.piano__result-bars li {
+		display: grid;
+		grid-template-columns: 34px 1fr 34px;
+		gap: 8px;
+		align-items: center;
+		font-size: 11px;
+	}
+
+	.piano__result-bars li.is-zero {
+		opacity: 0.4;
+	}
+
+	.piano__result-bars i {
+		font-style: normal;
+		color: rgba(255, 255, 255, 0.5);
+	}
+
+	.piano__result-bars em {
+		font-style: normal;
+		text-align: right;
+		color: rgba(255, 255, 255, 0.75);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.piano__result-track {
+		position: relative;
+		height: 6px;
+		overflow: hidden;
+		border-radius: 9999px;
+		background: rgba(255, 255, 255, 0.07);
+	}
+
+	.piano__result-track b {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+		transition: width 0.5s cubic-bezier(0.22, 0.68, 0.32, 1);
+	}
+
+	.piano__result-actions {
+		display: flex;
+		gap: 8px;
+		margin-top: 8px;
+	}
+
+	@keyframes result-fade {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
+	@keyframes result-in {
+		from {
+			opacity: 0;
+			transform: translateY(16px) scale(0.96);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.piano__result,
+		.piano__result-scrim,
+		.piano__result-panel,
+		.piano__result-rank,
+		.piano__result-rank.is-s,
+		.piano__combo,
+		.piano__combo.is-fire b,
+		.piano__trace,
+		.piano__ready,
+		.piano__ready-count {
+			animation: none;
+		}
 	}
 
 	.piano__hud-detail {
