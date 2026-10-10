@@ -800,6 +800,8 @@ const progress = $derived(
 function tick(): void {
 	const t = track;
 	if (!isPlaying || !t) return;
+	// 推进一帧刻度：让 comingKeys（即将到来的键）跟着时间重算
+	rainTick += 1;
 	const spb = 60 / tempo;
 	const now = performance.now();
 	let elapsed = (now - songStart) / 1000 / spb;
@@ -917,25 +919,52 @@ function stopPlayback(reset = true): void {
 	}
 }
 
+/**
+ * 把「能弹的键位层」也对到曲子上。
+ *
+ * 视野（span）只决定"看得到多少键"，真正按得响的只有当前那一层（两个八度）：
+ * 默认层是 C1–C3，而曲库全在 C3–G5，不挪层的话瀑布照常落在琴键上、
+ * 但你按什么都是错音（实测盲按 26 次 0 命中 / 全错音）。
+ * 当前层已能覆盖大部分音时不动它，免得覆盖用户手选的层。
+ */
+function alignLayer(notes: number[], keepIfCovered = 0.6): void {
+	if (notes.length === 0) return;
+	const coveredBy = (index: number) => {
+		const start = baseMidi + index * LAYER_SPAN;
+		return notes.filter((m) => m >= start && m <= start + LAYER_SPAN).length;
+	};
+	if (coveredBy(layer) / notes.length >= keepIfCovered) return;
+	let best = layer;
+	let bestCount = -1;
+	for (let i = 0; i < LAYERS; i += 1) {
+		const count = coveredBy(i);
+		if (count > bestCount) {
+			bestCount = count;
+			best = i;
+		}
+	}
+	layer = best;
+}
+
 /** 播放前把琴键音域挪到能覆盖这段音乐的位置（整八度挪，不改音高） */
 function fitEventsToRange(events: PianoEvent[]): void {
-	let min = 127;
-	let max = 0;
+	const notes: number[] = [];
 	for (const e of events) {
-		if (e.midi === null) continue;
-		if (e.midi < min) min = e.midi;
-		if (e.midi > max) max = e.midi;
+		if (e.midi !== null) notes.push(e.midi);
 	}
-	if (min > max) return;
+	if (notes.length === 0) return;
+	const min = Math.min(...notes);
+	const max = Math.max(...notes);
 	// 比视野还宽（窄屏两八度装不下四个八度的曲子）：把中点对到视野中心
 	if (max - min > span) {
 		const center = Math.round((min + max) / 2);
 		const snapped = Math.floor((center - span / 2) / 12) * 12;
 		baseMidi = Math.min(MAX_BASE, Math.max(MIN_BASE, snapped));
-		return;
+	} else {
+		while (max > baseMidi + span && baseMidi < MAX_BASE) baseMidi += 12;
+		while (min < baseMidi && baseMidi > MIN_BASE) baseMidi -= 12;
 	}
-	while (max > baseMidi + span && baseMidi < MAX_BASE) baseMidi += 12;
-	while (min < baseMidi && baseMidi > MIN_BASE) baseMidi -= 12;
+	alignLayer(notes);
 }
 
 /** 载入并播放一条轨道（曲子或录音） */
@@ -1118,6 +1147,9 @@ function startGame(mode: GameMode): void {
 	}
 	lastGameMode = mode;
 	savePrefs({ mode });
+	// 开局入口在设置面板里，不收起的话整局都被抽屉挡着（实测截图里正是如此）
+	showSettings = false;
+	showLibrary = false;
 	gameMode = mode;
 	showResult = false;
 	newRecord = false;
@@ -1453,7 +1485,17 @@ async function shareTake(): Promise<void> {
  * 音符条由播放调度器提前 1.2 秒生成（比发声早 0.6 秒），
  * 这样条子有足够时间"落"下来，看起来像瀑布而不是闪现
  * ==========================================================*/
-type RainBar = { id: number; x: number; height: number; dur: number };
+type RainBar = {
+	id: number;
+	x: number;
+	height: number;
+	dur: number;
+	midi: number;
+	/** 这个音对应的琴键字符 —— 条上就靠它告诉你"该按哪颗键"（不在当前层时为空） */
+	label: string;
+	/** 落到位（= 该按下去的时刻）的绝对时间，用来提前点亮琴键 */
+	landAt: number;
+};
 type Spark = {
 	id: number;
 	x: number;
@@ -1470,6 +1512,8 @@ let rainSeq = 0;
 let sparkSeq = 0;
 let nextRainIndex = 0;
 let rainTimers: number[] = [];
+/** 调度器每 25ms 自增，给"即将到来的键"这类跟随时间的派生值一个重算的节拍 */
+let rainTick = $state(0);
 
 /** 生成一根落下的音符条：dur 毫秒后落到位 */
 function spawnRain(midi: number, durMs: number): void {
@@ -1482,6 +1526,9 @@ function spawnRain(midi: number, durMs: number): void {
 			x: keyXPercent(midi),
 			height: Math.min(150, 20 + sec * 90),
 			dur: durMs,
+			midi,
+			label: labelFor(midi),
+			landAt: performance.now() + durMs,
 		},
 	];
 	window.setTimeout(() => {
@@ -1525,6 +1572,22 @@ let sparkCount = $state(10);
 
 /** 光带强度：按同时发声的音数算，0–1 */
 const power = $derived(Math.min(1, active.length / 6));
+
+/**
+ * 即将落到的音：提前把对应的琴键点亮，给人留出"去找那颗键"的时间 ——
+ * 这是键位提示的另一半（另一半写在瀑布条上）。
+ * rainTick 由播放调度器每 25ms 推进一次，所以这里会跟着重算。
+ */
+const comingKeys = $derived.by(() => {
+	void rainTick;
+	const now = performance.now();
+	const set = new Set<number>();
+	for (const r of rain) {
+		const left = r.landAt - now;
+		if (left < 900 && left > -60) set.add(r.midi);
+	}
+	return set;
+});
 
 /* ============================================================
  * 电脑键盘输入
@@ -1904,6 +1967,7 @@ const overviewWindow = $derived.by(() => {
 	class="piano"
 	class:theme-neon={stageTheme === "neon"}
 	class:piano--compact={compact}
+	class:is-judging={judging}
 >
 	<!-- 顶部：标题 + 状态 + 操作 -->
 	<header class="piano__bar">
@@ -2377,7 +2441,10 @@ const overviewWindow = $derived.by(() => {
 				<span class="piano__loop-tag">循环 {loopA.toFixed(1)} – {loopB.toFixed(1)} 拍</span>
 			{/if}
 			{#if hintVisible && hintMidi !== null}
-				<span class="piano__next">下一个音 <b>{noteName(hintMidi)}</b></span>
+				<span class="piano__next">
+					下一个音 <b>{noteName(hintMidi)}</b>
+					{#if labelFor(hintMidi)}<i>键 {labelFor(hintMidi)}</i>{/if}
+				</span>
 			{/if}
 			<label class="piano__player-tempo">
 				<span>速度</span>
@@ -2544,8 +2611,14 @@ const overviewWindow = $derived.by(() => {
 				{#each rain as r (r.id)}
 					<span
 						class="piano__rain-bar"
+						class:is-blank={!r.label}
 						style={`left:${r.x}%;height:${r.height}px;--fall:${r.dur}ms`}
-					></span>
+					>
+						{#if r.label}
+							<!-- 键位提示的主体：条上直接写着该按哪颗键 -->
+							<b class="piano__rain-key">{r.label}</b>
+						{/if}
+					</span>
 				{/each}
 			</div>
 			<div class="piano__sparks">
@@ -2566,6 +2639,9 @@ const overviewWindow = $derived.by(() => {
 				class:is-out={scaleOn && !scalePcs.has(((k.midi % 12) + 12) % 12)}
 				class:is-hint={hintVisible && hintMidi === k.midi}
 				class:is-miss={missKey === k.midi}
+				class:is-locked={!labelFor(k.midi)}
+				class:is-coming={comingKeys.has(k.midi)}
+				title={labelFor(k.midi) ? undefined : "这一层弹不到，按 [ 或 ] 换层"}
 				style={`--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
 				onpointerenter={(e) => enterKey(e, k.midi)}
@@ -2586,6 +2662,9 @@ const overviewWindow = $derived.by(() => {
 				class:is-out={scaleOn && !scalePcs.has(((k.midi % 12) + 12) % 12)}
 				class:is-hint={hintVisible && hintMidi === k.midi}
 				class:is-miss={missKey === k.midi}
+				class:is-locked={!labelFor(k.midi)}
+				class:is-coming={comingKeys.has(k.midi)}
+				title={labelFor(k.midi) ? undefined : "这一层弹不到，按 [ 或 ] 换层"}
 				style={`left:${k.left}%;--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
 				onpointerenter={(e) => enterKey(e, k.midi)}
@@ -3505,17 +3584,55 @@ const overviewWindow = $derived.by(() => {
 		bottom: 0;
 		width: 9px;
 		margin-left: -4.5px;
+		animation: rain-fall var(--fall, 600ms) linear forwards;
+	}
+
+	/* 条身放在伪元素上：缩放只作用在它身上，
+	   挂在同一个元素上的键位字符就不会被 scaleY 压扁了 */
+	.piano__rain-bar::before {
+		position: absolute;
+		inset: 0;
 		border-radius: 5px;
 		background: linear-gradient(180deg, var(--piano-accent-soft), var(--piano-accent));
 		box-shadow: 0 0 14px var(--piano-accent-soft);
 		transform-origin: 50% 100%;
-		animation: rain-fall var(--fall, 600ms) linear forwards;
+		animation: rain-grow var(--fall, 600ms) linear forwards;
+		content: "";
+	}
+
+	/* 这一层按不到的音（没有键位字符）：条身压暗，一眼能看出"这根不用管" */
+	.piano__rain-bar.is-blank::before {
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
+		box-shadow: none;
+	}
+
+	/* 条上的键位字符：该按哪颗键，最直接的提示 */
+	.piano__rain-key {
+		position: absolute;
+		left: 50%;
+		bottom: 3px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 4px;
+		border: 1px solid rgba(255, 214, 160, 0.45);
+		border-radius: 5px;
+		background: rgba(18, 12, 6, 0.86);
+		color: rgb(255 231 194 / 0.98);
+		font-size: 11px;
+		font-weight: 700;
+		line-height: 1;
+		white-space: nowrap;
+		transform: translateX(-50%);
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 	}
 
 	@keyframes rain-fall {
 		0% {
 			opacity: 0;
-			transform: translateY(-260px) scaleY(0.55);
+			transform: translateY(-260px);
 		}
 		14% {
 			opacity: 1;
@@ -3525,7 +3642,16 @@ const overviewWindow = $derived.by(() => {
 		}
 		100% {
 			opacity: 0;
-			transform: translateY(0) scaleY(1);
+			transform: translateY(0);
+		}
+	}
+
+	@keyframes rain-grow {
+		from {
+			transform: scaleY(0.55);
+		}
+		to {
+			transform: scaleY(1);
 		}
 	}
 
@@ -3740,7 +3866,38 @@ const overviewWindow = $derived.by(() => {
 		}
 	}
 
-	/* ── 音阶指南：调外音压暗（按下的瞬间仍然照常亮起来） ── */
+	/* ── 键位提示：不可弹的键、即将到来的键 ──
+   当前键位层只有两个八度，视野里另外那半边键盘按不到；
+   即将到来的音提前点亮，给人留出找键的时间（字符在瀑布条上）。 */
+.piano__key.is-locked:not(.is-down) {
+	filter: brightness(0.62) saturate(0.5);
+}
+
+.piano__key.is-coming:not(.is-down) {
+	box-shadow:
+		inset 0 0 0 2px rgba(245, 214, 173, 0.55),
+		0 0 18px -4px var(--piano-glow);
+}
+
+.piano__key.is-coming:not(.is-down)::after {
+	opacity: 1;
+}
+
+/* 判定进行中：键位字符变成主角 —— 这段时间全靠它找键 */
+.piano.is-judging .piano__key-label {
+	font-size: 12px;
+	font-weight: 800;
+}
+
+.piano.is-judging .piano__key--white .piano__key-label {
+	color: rgba(38, 22, 8, 0.92);
+}
+
+.piano.is-judging .piano__key--black .piano__key-label {
+	color: rgba(255, 236, 208, 0.95);
+}
+
+/* ── 音阶指南：调外音压暗（按下的瞬间仍然照常亮起来） ── */
 	.piano__key.is-out:not(.is-down) {
 		filter: saturate(0.55) brightness(0.86);
 	}
@@ -3887,6 +4044,18 @@ const overviewWindow = $derived.by(() => {
 	.piano__next b {
 		font-size: 12px;
 		color: rgba(245, 214, 173, 0.98);
+	}
+
+	/* 键位字符：比音名更要紧，单独给一块小牌子 */
+	.piano__next i {
+		margin-left: 6px;
+		padding: 1px 6px;
+		border-radius: 5px;
+		background: rgba(245, 214, 173, 0.16);
+		font-style: normal;
+		font-size: 11px;
+		font-weight: 700;
+		color: rgb(255 231 194 / 0.98);
 	}
 
 	/* 下一个该弹的音：在琴键上轻轻呼吸 */
