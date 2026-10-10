@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount } from "svelte";
+import Icon from "@/components/common/Icon.svelte";
 import {
 	PIANO_SONGS,
 	type PianoSong,
@@ -224,6 +225,14 @@ const LAYERS = 2;
 const MAX_VOICES = 24;
 const MIN_BASE = 24; // C1
 const MAX_BASE = 60; // C4
+/** 瀑布的固定下落时长（毫秒）：所有条同一速度，"看落速找节奏"才成立 */
+const FALL_MS = 1600;
+/** 下落行程（px），与 CSS 的 rain-fall 动画一致 */
+const FALL_PX = 260;
+/** 从头播放时先空出的引子拍数：至少两拍，且要够一根条落完 */
+function leadBeats(): number {
+	return Math.max(2, Math.ceil(FALL_MS / 1000 / (60 / tempo)));
+}
 
 let schemeId = $state("standard");
 let baseMidi = $state(24); // C1（默认展示四个八度 C1–C5）
@@ -794,8 +803,15 @@ let hintMidi = $state<number | null>(null);
 
 const totalBeats = $derived(track?.beats ?? 0);
 const progress = $derived(
-	totalBeats > 0 ? Math.min(1, songPos / totalBeats) : 0,
+	totalBeats > 0 ? Math.max(0, Math.min(1, songPos / totalBeats)) : 0,
 );
+
+/** 一拍多少毫秒、在跑道上占多少像素（落速固定，所以拍距只跟速度有关） */
+const beatMs = $derived(60000 / Math.max(40, tempo));
+const beatPx = $derived(Math.round((beatMs / FALL_MS) * FALL_PX));
+/** 第几拍：用它当 {#key} 让跑道网格每拍重新对齐一次，而不是每帧去挪 */
+const beatIndex = $derived(Math.floor(songPos));
+const barDelayMs = $derived((((beatIndex % 4) + 4) % 4) * beatMs);
 
 function tick(): void {
 	const t = track;
@@ -844,17 +860,20 @@ function tick(): void {
 		nextIndex += 1;
 	}
 
-	// 视觉条比发声早 0.6 秒进入队列，往前 1.2 秒的音符都会先出现，
-	// 每根条的"下落时长"= 它到命中时刻的剩余时间，所以落点时间点对得上
+	// 视觉条在"还差 FALL_MS 毫秒"时进场，于是每根条的下落时长都一样 —— 落速固定，
+	// 瀑布才是等速的，"看落速找节奏"这件事才成立。
+	// 注意 elapsed 与 at 的单位都是「拍」，所以毫秒要折算成拍（这里之前就错了一次：
+	// 直接拿毫秒数当拍用，100 BPM 下实际只提前了 1.08 秒）。
+	const fallBeats = FALL_MS / 1000 / spb;
 	while (
 		nextRainIndex < events.length &&
-		events[nextRainIndex].at < elapsed + 1.8
+		events[nextRainIndex].at < elapsed + fallBeats
 	) {
 		const ev = events[nextRainIndex];
 		nextRainIndex += 1;
 		if (ev.midi === null || ev.at < elapsed - 0.1) continue;
 		const delayMs = songStart + ev.at * spb * 1000 - now;
-		spawnRain(ev.midi, Math.max(240, delayMs));
+		spawnRain(ev.midi, Math.min(FALL_MS, Math.max(420, delayMs)), ev.dur * spb);
 	}
 
 	// 下一音提示：找到第一个还没响的音，提前一点告诉自己要按哪颗键
@@ -1030,7 +1049,7 @@ function toggleSong(song: PianoSong): void {
 	}
 	pausedBeat = 0;
 	clearLoop();
-	playTrack(songTrack(song), 0);
+	playTrack(songTrack(song), -leadBeats());
 	showLibrary = false;
 }
 
@@ -1258,7 +1277,7 @@ function startGame(mode: GameMode): void {
 		// 倒计时期间可能调过速度，正式开跑前按当前速度重建谱面
 		chart = buildChart(next.events, 60 / tempo);
 		missIndex = 0;
-		playTrack(next, 0);
+		playTrack(next, -leadBeats());
 	}, 800);
 }
 
@@ -1288,7 +1307,7 @@ function exitGame(): void {
 /** 退出判定，按原样把这首放一遍（想先听听原曲长什么样） */
 function listenAgain(): void {
 	exitGame();
-	if (track) playTrack(track, 0);
+	if (track) playTrack(track, -leadBeats());
 }
 
 /** 一局跑完：出结算并记成绩 */
@@ -1418,7 +1437,7 @@ function playTake(): void {
 	if (!next || !take) return;
 	// 还原录制时的速度，节奏才不会跑
 	tempo = take.tempo;
-	playTrack(next, 0);
+	playTrack(next, -leadBeats());
 }
 
 /**
@@ -1605,16 +1624,16 @@ let rainTimers: number[] = [];
 /** 调度器每 25ms 自增，给"即将到来的键"这类跟随时间的派生值一个重算的节拍 */
 let rainTick = $state(0);
 
-/** 生成一根落下的音符条：dur 毫秒后落到位 */
-function spawnRain(midi: number, durMs: number): void {
+/** 生成一根落下的音符条：dur 毫秒后落到位，holdSec 是它要按住多久 */
+function spawnRain(midi: number, durMs: number, holdSec = 0): void {
 	const id = ++rainSeq;
-	const sec = Math.max(0.18, durMs / 1000);
 	rain = [
 		...rain.slice(-46),
 		{
 			id,
 			x: keyXPercent(midi),
-			height: Math.min(150, 20 + sec * 90),
+			// 条长表示时值，与下落时间无关 —— 同一个音每次看起来都一样长
+			height: 18 + Math.min(120, Math.max(0, holdSec) * 130),
 			dur: durMs,
 			midi,
 			label: labelFor(midi),
@@ -2051,6 +2070,58 @@ const overviewWindow = $derived.by(() => {
 	if (left < 0 || right < 0) return { left: 0, width: 100 };
 	return { left, width: Math.max(2, right - left) };
 });
+
+/** 概览条上的 C 刻度：只标 88 键里真实存在的那些 C */
+const OVERVIEW_TICKS = [12, 24, 36, 48, 60, 72, 84, 96, 108].filter(
+	(m) => overviewX(m) >= 0,
+);
+
+/** 当前曲子用到的音域：一眼看出这首占多宽（窄屏视野不够时的提示） */
+const songRange = $derived.by(() => {
+	const t = track;
+	if (!t) return null;
+	let min = 127;
+	let max = 0;
+	for (const e of t.events) {
+		if (e.midi === null) continue;
+		if (e.midi < min) min = e.midi;
+		if (e.midi > max) max = e.midi;
+	}
+	if (min > max) return null;
+	const left = overviewX(min);
+	const right = overviewX(max + 1);
+	if (left < 0) return null;
+	return { left, width: Math.max(1.5, (right < 0 ? 100 : right) - left) };
+});
+
+/** 概览条上的横向百分比 → 那一格的白键音 */
+function overviewMidiAt(percent: number): number | null {
+	const target = (percent / 100) * OVERVIEW_WHITE;
+	let n = 0;
+	for (let m = OVERVIEW_START; m <= 108; m += 1) {
+		if (!WHITE_SEMITONES.includes(((m % 12) + 12) % 12)) continue;
+		if (n >= target) return m;
+		n += 1;
+	}
+	return null;
+}
+
+/** 点概览条：把视野整八度挪到点到的那一段 */
+function jumpToOverview(event: MouseEvent): void {
+	const el = event.currentTarget as HTMLElement | null;
+	if (!el) return;
+	const rect = el.getBoundingClientRect();
+	if (rect.width <= 0) return;
+	const percent = ((event.clientX - rect.left) / rect.width) * 100;
+	const midi = overviewMidiAt(percent);
+	if (midi === null) return;
+	allNotesOff();
+	baseMidi = Math.min(
+		MAX_BASE,
+		Math.max(MIN_BASE, Math.floor((midi - span / 2) / 12) * 12),
+	);
+	prewarmSamples();
+}
 </script>
 
 <div
@@ -2078,74 +2149,97 @@ const overviewWindow = $derived.by(() => {
 		</div>
 
 		<div class="piano__actions">
-			<button
-				type="button"
-				class="piano__btn"
-				class:is-on={sustain}
-				onclick={() => setSustain(!sustain)}
-				title="空格键也可以切换延音"
-			>
-				延音
-			</button>
-			<button
-				type="button"
-				class="piano__btn"
-				onclick={() => (stageTheme = stageTheme === "gold" ? "neon" : "gold")}
-				title="切换舞台配色：暖金 / 霓虹"
-			>
-				舞台 · {stageTheme === "gold" ? "暖金" : "霓虹"}
-			</button>
-			<button
-				type="button"
-				class="piano__btn"
-				class:is-on={showLibrary}
-				onclick={() => (showLibrary = !showLibrary)}
-			>
-				曲库 · {PIANO_SONGS.length}
-			</button>
-			<button
-				type="button"
-				class="piano__btn"
-				class:is-on={showSettings}
-				onclick={() => (showSettings = !showSettings)}
-			>
-				设置
-			</button>
-			<button
-				type="button"
-				class="piano__btn"
-				class:is-on={judging}
-				title="选一首曲子后一键开局（用上次的模式）"
-				onclick={quickGame}
-			>
-				节奏游戏
-			</button>
-			<a class="piano__btn piano__btn--ghost" href="/music/">音乐可视化 →</a>
+			<!-- 演出控制：延音留文字（一眼看懂），舞台与录音用图标 -->
+			<div class="piano__group">
+				<button
+					type="button"
+					class="piano__btn"
+					class:is-on={sustain}
+					onclick={() => setSustain(!sustain)}
+					title="延音：空格键也可以切换"
+				>
+					延音
+				</button>
+				<button
+					type="button"
+					class="piano__icon-btn"
+					onclick={() => (stageTheme = stageTheme === "gold" ? "neon" : "gold")}
+					title={`舞台配色：${stageTheme === "gold" ? "暖金" : "霓虹"}（点一下换）`}
+					aria-label="切换舞台配色"
+				>
+					<Icon icon="material-symbols:palette" style="font-size: 18px" />
+				</button>
+				<button
+					type="button"
+					class="piano__icon-btn piano__icon-btn--rec"
+					class:is-on={recording}
+					onclick={toggleRecord}
+					title={recording ? "停止录音" : "录音"}
+					aria-label={recording ? "停止录音" : "录音"}
+					aria-pressed={recording}
+				>
+					<Icon icon="material-symbols:fiber-manual-record" style="font-size: 18px" />
+				</button>
+			</div>
+
+			<!-- 入口：曲库与设置是次级，节奏游戏是主行动，可视化是外链 -->
+			<div class="piano__group">
+				<button
+					type="button"
+					class="piano__btn"
+					class:is-on={showLibrary}
+					onclick={() => (showLibrary = !showLibrary)}
+				>
+					<Icon icon="material-symbols:library-music" style="font-size: 16px" />
+					曲库
+					<i class="piano__btn-count">{PIANO_SONGS.length}</i>
+				</button>
+				<button
+					type="button"
+					class="piano__btn"
+					class:is-on={showSettings}
+					onclick={() => (showSettings = !showSettings)}
+				>
+					<Icon icon="material-symbols:settings" style="font-size: 16px" />
+					设置
+				</button>
+				<button
+					type="button"
+					class="piano__btn piano__btn--gold"
+					class:is-on={judging}
+					title="选一首曲子后一键开局（用上次的模式）"
+					onclick={quickGame}
+				>
+					<Icon icon="material-symbols:piano" style="font-size: 17px" />
+					节奏游戏
+				</button>
+				<a
+					class="piano__btn piano__btn--ghost"
+					href="/music/"
+					title="去音乐可视化页：现场弹奏会驱动那片 3D 地形"
+				>
+					音乐可视化 →
+				</a>
+			</div>
 		</div>
 	</header>
 
-	<!-- 录音条：录自己弹的，回放 / 导出 WAV / 复制分享链接 -->
-	<div class="piano__rec">
-		<button
-			type="button"
-			class="piano__btn piano__btn--rec"
-			class:is-rec={recording}
-			onclick={toggleRecord}
-		>
-			{recording ? "■ 停止录音" : "● 录音"}
-		</button>
-		{#if recording}
-			<span class="piano__rec-live">● {recSeconds.toFixed(1)}s · {recCount} 个音</span>
-		{:else if take}
-			<span class="piano__rec-info">{takeLabel}</span>
-			<button type="button" class="piano__btn" onclick={playTake}>回放</button>
-			<button type="button" class="piano__btn" onclick={exportTake}>导出 WAV</button>
-			<button type="button" class="piano__btn" onclick={shareTake}>分享链接</button>
-		{/if}
-		{#if recStatus}
-			<span class="piano__rec-status">{recStatus}</span>
-		{/if}
-	</div>
+	<!-- 录音条：只在录着、有录音或需要提示时出现，免得平时白占一行 -->
+	{#if recording || take || recStatus}
+		<div class="piano__rec">
+			{#if recording}
+				<span class="piano__rec-live">● 录着 {recSeconds.toFixed(1)}s · {recCount} 个音</span>
+			{:else if take}
+				<span class="piano__rec-info">{takeLabel}</span>
+				<button type="button" class="piano__btn" onclick={playTake}>回放</button>
+				<button type="button" class="piano__btn" onclick={exportTake}>导出 WAV</button>
+				<button type="button" class="piano__btn" onclick={shareTake}>分享链接</button>
+			{/if}
+			{#if recStatus}
+				<span class="piano__rec-status">{recStatus}</span>
+			{/if}
+		</div>
+	{/if}
 
 	<!-- 设置面板 -->
 	{#if showSettings}
@@ -2611,21 +2705,38 @@ const overviewWindow = $derived.by(() => {
 		</button>
 	{/if}
 
-	<!-- 88 键概览条：全曲音域 + 当前可视范围 + 正在响的音 -->
-	<div class="piano__overview" aria-hidden="true">
-		<div class="piano__overview-keys">
+	<!-- 88 键概览条：C 刻度 + 当前曲子的音域 + 可视窗口 + 正在响的音（点一下把视野挪过去） -->
+	<button
+		type="button"
+		class="piano__overview"
+		onclick={jumpToOverview}
+		title="点一下把视野挪到那一段（A0 – C8）"
+		aria-label="88 键音域导航"
+	>
+		<span class="piano__overview-keys">
 			{#each OVERVIEW_KEYS as k (k)}<i></i>{/each}
-		</div>
-		<div
+		</span>
+		{#if songRange}
+			<span
+				class="piano__overview-song"
+				style={`left:${songRange.left}%;width:${songRange.width}%`}
+			></span>
+		{/if}
+		{#each OVERVIEW_TICKS as m (m)}
+			<span class="piano__overview-tick" style={`left:${overviewX(m)}%`}>
+				{noteName(m)}
+			</span>
+		{/each}
+		<span
 			class="piano__overview-window"
 			style={`left:${overviewWindow.left}%;width:${overviewWindow.width}%`}
-		></div>
+		></span>
 		{#each active as a (a.midi)}
 			{#if overviewX(a.midi) >= 0}
-				<div class="piano__overview-dot" style={`left:${overviewX(a.midi)}%`}></div>
+				<span class="piano__overview-dot" style={`left:${overviewX(a.midi)}%`}></span>
 			{/if}
 		{/each}
-	</div>
+	</button>
 
 	<!-- 3D 舞台：键盘带透视倾角，音符从对应琴键上方弹出 -->
 	<div class="piano__stage" class:is-sustain={sustain}>
@@ -2686,6 +2797,18 @@ const overviewWindow = $derived.by(() => {
 		<div class="piano__scroll">
 		<!-- 舞台：琴键上方的空间，落下的音符条 / 命中星芒 / 光带都在这一层 -->
 		<div class="piano__rain-area" aria-hidden="true">
+			<!-- 跑道刻度：细线是拍、亮线是每 4 拍的小节线。
+			     落速固定 → 它们是等距的，整层按拍平移（每拍重新对齐一次，不靠每帧去挪）。 -->
+			{#key beatIndex}
+				<div
+					class="piano__runway"
+					class:is-on={isPlaying}
+					style={`--beat-ms:${beatMs}ms;--beat-h:${beatPx}px;--bar-delay:${barDelayMs}ms`}
+				>
+					<i class="piano__runway-grid"></i>
+					<i class="piano__runway-bars"></i>
+				</div>
+			{/key}
 			<div class="piano__beam" class:is-on={isPlaying} style={`--power:${power}`}></div>
 			<!-- 判定线上的一闪：命中留金痕、错音红痕、漏音灰痕 -->
 			<div class="piano__traces">
@@ -2925,11 +3048,59 @@ const overviewWindow = $derived.by(() => {
 
 	.piano__actions {
 		display: flex;
-		gap: 8px;
+		flex-wrap: wrap;
+		gap: 14px;
 		align-items: center;
 	}
 
+	/* 分两组：左边是演出控制，右边是入口，中间一条细分隔线 */
+	.piano__group {
+		display: inline-flex;
+		gap: 6px;
+		align-items: center;
+	}
+
+	.piano__group + .piano__group {
+		padding-left: 14px;
+		border-left: 1px solid rgba(255, 255, 255, 0.1);
+	}
+
+	.piano__icon-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 34px;
+		height: 34px;
+		border: 1px solid rgba(255, 255, 255, 0.14);
+		border-radius: 10px;
+		background: rgba(255, 255, 255, 0.05);
+		color: rgba(255, 255, 255, 0.66);
+		cursor: pointer;
+		transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+	}
+
+	.piano__icon-btn:hover {
+		background: rgba(232, 167, 101, 0.18);
+		color: #fff;
+	}
+
+	.piano__icon-btn.is-on {
+		border-color: var(--piano-accent);
+		background: var(--piano-accent-soft);
+		color: #fff;
+	}
+
+	.piano__icon-btn--rec.is-on {
+		border-color: rgba(255, 96, 80, 0.85);
+		background: rgba(255, 96, 80, 0.22);
+		color: #fff;
+		animation: rec-pulse 1.2s ease-in-out infinite;
+	}
+
 	.piano__btn {
+		display: inline-flex;
+		gap: 6px;
+		align-items: center;
 		padding: 8px 14px;
 		border: 1px solid rgba(255, 255, 255, 0.14);
 		border-radius: 9999px;
@@ -2938,6 +3109,16 @@ const overviewWindow = $derived.by(() => {
 		font-size: 12px;
 		cursor: pointer;
 		transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+	}
+
+	/* 曲库后面的数字：小药丸，不跟标题抢重量 */
+	.piano__btn-count {
+		padding: 0 6px;
+		border-radius: 9999px;
+		background: rgba(255, 255, 255, 0.12);
+		font-style: normal;
+		font-size: 10px;
+		line-height: 16px;
 	}
 
 	.piano__btn:hover {
@@ -3565,24 +3746,69 @@ const overviewWindow = $derived.by(() => {
 	/* ── 88 键概览条 ── */
 	.piano__overview {
 		position: relative;
+		display: block;
+		width: 100%;
 		height: 30px;
+		padding: 0;
 		overflow: hidden;
 		border: 1px solid rgba(255, 255, 255, 0.1);
 		border-radius: 8px;
 		background: rgba(0, 0, 0, 0.32);
+		cursor: pointer;
+		transition: border-color 0.2s ease, background-color 0.2s ease;
 	}
 
+	.piano__overview:hover {
+		border-color: rgba(232, 167, 101, 0.45);
+		background: rgba(0, 0, 0, 0.44);
+	}
+
+	/* 52 个白键均分整条宽度（不留 gap / padding），这样按百分比定位的音域带
+	   与视野框才能和琴键格子严格对齐 */
 	.piano__overview-keys {
 		display: flex;
-		gap: 1px;
+		box-sizing: border-box;
 		height: 100%;
-		padding: 5px 2px;
+		padding: 5px 0;
 	}
 
 	.piano__overview-keys i {
 		flex: 1 1 0;
-		border-radius: 1px;
-		background: rgba(255, 255, 255, 0.2);
+		min-width: 0;
+		background: rgba(255, 255, 255, 0.18);
+		box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.45);
+	}
+
+	/* 曲目音域：这首曲子占的那一段（冷色，和暖金的视野框区分开） */
+	.piano__overview-song {
+		position: absolute;
+		top: 4px;
+		bottom: 4px;
+		border-radius: 3px;
+		background: rgba(127, 210, 232, 0.32);
+		box-shadow: 0 0 10px rgba(127, 210, 232, 0.35);
+		pointer-events: none;
+	}
+
+	/* C 刻度：小竖标 + 音名，定位八度用 */
+	.piano__overview-tick {
+		position: absolute;
+		bottom: 2px;
+		font-size: 8px;
+		line-height: 1;
+		color: rgba(255, 255, 255, 0.5);
+		transform: translateX(-50%);
+		pointer-events: none;
+	}
+
+	.piano__overview-tick::before {
+		position: absolute;
+		left: 50%;
+		bottom: 9px;
+		width: 1px;
+		height: 7px;
+		background: rgba(255, 255, 255, 0.28);
+		content: "";
 	}
 
 	.piano__overview-window {
@@ -3685,6 +3911,61 @@ const overviewWindow = $derived.by(() => {
 		position: relative;
 		height: clamp(120px, 19vh, 210px);
 		overflow: hidden;
+	}
+
+	/* 跑道：给瀑布一个时间刻度（不清唱时淡出，免得空跑道上挂一串线） */
+	.piano__runway {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		opacity: 0;
+		transition: opacity 0.4s ease;
+		pointer-events: none;
+	}
+
+	.piano__runway.is-on {
+		opacity: 1;
+	}
+
+	.piano__runway i {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: calc(-1 * var(--beat-h, 60px));
+		height: calc(100% + var(--beat-h, 60px) * 2);
+		/* 往回多铺一拍的余量，平移一拍后无缝接上 */
+		animation: runway-scroll var(--beat-ms, 600ms) linear infinite paused;
+	}
+
+	.piano__runway-grid {
+		background: repeating-linear-gradient(
+			to bottom,
+			rgba(245, 214, 173, 0.22) 0 1px,
+			transparent 1px var(--beat-h, 60px)
+		);
+	}
+
+	.piano__runway-bars {
+		background: repeating-linear-gradient(
+			to bottom,
+			rgba(245, 214, 173, 0.46) 0 2px,
+			transparent 2px calc(var(--beat-h, 60px) * 4)
+		);
+		/* 负延时 = 把这个图案往下挪几拍，好让亮线落在小节头上 */
+		animation-delay: calc(-1 * var(--bar-delay, 0ms));
+	}
+
+	.piano__runway.is-on i {
+		animation-play-state: running;
+	}
+
+	@keyframes runway-scroll {
+		from {
+			transform: translateY(0);
+		}
+		to {
+			transform: translateY(var(--beat-h, 60px));
+		}
 	}
 
 	/* 琴床上方的发光横带，强度跟着同时发声的音数走 */
