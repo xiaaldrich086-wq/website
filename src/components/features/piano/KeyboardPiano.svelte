@@ -716,6 +716,12 @@ function setSpan(next: number): void {
 	prewarmSamples();
 }
 
+/** 换界面配色，并记住选择（整套 --piano-* 变量跟着换） */
+function setTheme(next: "gold" | "neon"): void {
+	stageTheme = next;
+	savePrefs({ theme: next });
+}
+
 function setVolume(v: number): void {
 	volume = v;
 	if (master && ctx) master.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
@@ -2074,6 +2080,9 @@ onMount(() => {
 	if (prefs.mode === "solo" || prefs.mode === "follow") {
 		lastGameMode = prefs.mode;
 	}
+	if (prefs.theme === "neon" || prefs.theme === "gold") {
+		stageTheme = prefs.theme;
+	}
 
 	// 分享链接：/piano/#r=… → 载入对方的演奏（不自动播放，等用户点「回放」）
 	if (location.hash.startsWith("#r=")) {
@@ -2254,8 +2263,8 @@ function jumpToOverview(event: MouseEvent): void {
 				<button
 					type="button"
 					class="piano__icon-btn"
-					onclick={() => (stageTheme = stageTheme === "gold" ? "neon" : "gold")}
-					title={`舞台配色：${stageTheme === "gold" ? "暖金" : "霓虹"}（点一下换）`}
+					onclick={() => setTheme(stageTheme === "gold" ? "neon" : "gold")}
+					title={`界面配色：${stageTheme === "gold" ? "暖金" : "霓虹"}（点一下换，会记住）`}
 					aria-label="切换舞台配色"
 				>
 					<Icon icon="material-symbols:palette" style="font-size: 18px" />
@@ -2341,6 +2350,7 @@ function jumpToOverview(event: MouseEvent): void {
 			onclick={() => (showSettings = false)}
 		></button>
 		<section class="piano__settings">
+			<span class="piano__settings-cap">演奏设置</span>
 			<div class="piano__field">
 				<span class="piano__label">音源</span>
 				<div class="piano__chips">
@@ -2458,6 +2468,7 @@ function jumpToOverview(event: MouseEvent): void {
 				<p class="piano__hint">快捷键 ↑ ↓，四个八度可整体移调</p>
 			</div>
 
+			<span class="piano__settings-cap">音量与空间</span>
 			<div class="piano__field">
 				<span class="piano__label">音量</span>
 				<div class="piano__chips">
@@ -2510,6 +2521,7 @@ function jumpToOverview(event: MouseEvent): void {
 				<p class="piano__hint">脉冲响应由衰减噪声现场生成</p>
 			</div>
 
+			<span class="piano__settings-cap">教学辅助</span>
 			<div class="piano__field">
 				<span class="piano__label">悬停预听</span>
 				<div class="piano__chips">
@@ -2564,6 +2576,7 @@ function jumpToOverview(event: MouseEvent): void {
 				</p>
 			</div>
 
+			<span class="piano__settings-cap">练习与游戏</span>
 			<div class="piano__field">
 				<span class="piano__label">练习</span>
 				<div class="piano__chips">
@@ -3185,7 +3198,7 @@ function jumpToOverview(event: MouseEvent): void {
 
 	.piano__meter b {
 		font-weight: 600;
-		color: rgba(240, 196, 143, 0.95);
+		color: rgb(var(--piano-text-rgb) / 0.95);
 	}
 
 	.piano__actions {
@@ -3222,7 +3235,7 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	.piano__icon-btn:hover {
-		background: rgba(232, 167, 101, 0.18);
+		background: rgb(var(--piano-rgb) / 0.18);
 		color: #fff;
 	}
 
@@ -3264,14 +3277,14 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	.piano__btn:hover {
-		background: rgba(232, 167, 101, 0.2);
+		background: rgb(var(--piano-rgb) / 0.2);
 		color: #fff;
 		transform: translateY(-1px);
 	}
 
 	.piano__btn.is-on {
-		border-color: rgba(232, 167, 101, 0.7);
-		background: rgba(232, 167, 101, 0.24);
+		border-color: rgb(var(--piano-rgb) / 0.7);
+		background: rgb(var(--piano-rgb) / 0.24);
 		color: #fff;
 	}
 
@@ -3288,6 +3301,53 @@ function jumpToOverview(event: MouseEvent): void {
 		border: 1px solid rgba(255, 255, 255, 0.1);
 		border-radius: 16px;
 		background: rgba(255, 255, 255, 0.04);
+	}
+
+	/* 分节标题：占满整行，把十几个字段切成四段，扫读时有落脚点 */
+	.piano__settings-cap {
+		grid-column: 1 / -1;
+		display: flex;
+		gap: 10px;
+		align-items: center;
+		padding-top: 12px;
+		border-top: 1px solid rgba(255, 255, 255, 0.08);
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.12em;
+		color: rgb(var(--piano-text-rgb) / 0.85);
+	}
+
+	.piano__settings-cap:first-child {
+		padding-top: 0;
+		border-top: 0;
+	}
+
+	/* 字段说明平时收起来：十几条说明同时铺开就是一面灰墙，指到哪条看哪条 */
+	.piano__settings .piano__hint {
+		max-height: 0;
+		margin: 0;
+		overflow: hidden;
+		opacity: 0;
+		transition:
+			max-height 0.25s ease,
+			padding-top 0.25s ease,
+			opacity 0.25s ease;
+	}
+
+	.piano__settings .piano__field:hover .piano__hint,
+	.piano__settings .piano__field:focus-within .piano__hint {
+		max-height: 72px;
+		padding-top: 2px;
+		opacity: 1;
+	}
+
+	/* 触屏没有 hover：说明常显，不然等于没有 */
+	@media (hover: none) {
+		.piano__settings .piano__hint {
+			max-height: none;
+			padding-top: 2px;
+			opacity: 1;
+		}
 	}
 
 	.piano__field {
@@ -3321,20 +3381,20 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	.piano__chip:hover {
-		border-color: rgba(232, 167, 101, 0.5);
+		border-color: rgb(var(--piano-rgb) / 0.5);
 		color: #fff;
 	}
 
 	.piano__chip.is-on {
-		border-color: rgba(232, 167, 101, 0.75);
-		background: rgba(232, 167, 101, 0.24);
+		border-color: rgb(var(--piano-rgb) / 0.75);
+		background: rgb(var(--piano-rgb) / 0.24);
 		color: #fff;
 	}
 
 	.piano__value {
 		font-size: 12px;
 		font-weight: 600;
-		color: rgba(240, 196, 143, 0.95);
+		color: rgb(var(--piano-text-rgb) / 0.95);
 	}
 
 	.piano__hint {
@@ -3350,7 +3410,7 @@ function jumpToOverview(event: MouseEvent): void {
 		height: 4px;
 		border-radius: 9999px;
 		background: rgba(255, 255, 255, 0.16);
-		accent-color: #e8a765;
+		accent-color: var(--piano-accent);
 	}
 
 	/* ── 当前发声 readout ── */
@@ -3376,9 +3436,9 @@ function jumpToOverview(event: MouseEvent): void {
 		gap: 6px;
 		align-items: baseline;
 		padding: 4px 10px;
-		border: 1px solid rgba(232, 167, 101, 0.45);
+		border: 1px solid rgb(var(--piano-rgb) / 0.45);
 		border-radius: 9999px;
-		background: rgba(232, 167, 101, 0.16);
+		background: rgb(var(--piano-rgb) / 0.16);
 		animation: piano-pop 0.18s ease;
 	}
 
@@ -3627,7 +3687,7 @@ function jumpToOverview(event: MouseEvent): void {
 
 	.piano__legend-item b {
 		font-weight: 700;
-		color: rgba(240, 196, 143, 0.95);
+		color: rgb(var(--piano-text-rgb) / 0.95);
 	}
 
 	.piano__legend-item i {
@@ -3648,7 +3708,7 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	.piano__credit a {
-		color: rgba(240, 196, 143, 0.75);
+		color: rgb(var(--piano-text-rgb) / 0.75);
 		text-decoration: none;
 	}
 
@@ -3673,7 +3733,7 @@ function jumpToOverview(event: MouseEvent): void {
 		padding: 4px 10px;
 		border: 1px solid rgba(255, 255, 255, 0.24);
 		border-radius: 9999px;
-		background: linear-gradient(140deg, rgba(242, 185, 120, 0.96), rgba(220, 138, 60, 0.92));
+		background: linear-gradient(140deg, rgb(var(--piano-glow-rgb) / 0.96), rgba(220, 138, 60, 0.92));
 		color: #2b1a0a;
 		font-size: 12px;
 		white-space: nowrap;
@@ -3792,8 +3852,8 @@ function jumpToOverview(event: MouseEvent): void {
 
 	/* 键盘选中的那一张：跟 hover 分开（不跟着鼠标跑） */
 	.piano__song.is-cursor {
-		border-color: rgba(245, 214, 173, 0.65);
-		background: rgba(245, 214, 173, 0.1);
+		border-color: rgb(var(--piano-soft-rgb) / 0.65);
+		background: rgb(var(--piano-soft-rgb) / 0.1);
 	}
 
 	/* 旋律轮廓：一条缩略折线，看得出起伏就够 */
@@ -3857,21 +3917,21 @@ function jumpToOverview(event: MouseEvent): void {
 
 	.piano__song-best {
 		padding: 1px 6px;
-		border: 1px dashed rgba(232, 167, 101, 0.4);
+		border: 1px dashed rgb(var(--piano-rgb) / 0.4);
 		border-radius: 9999px;
 		font-size: 10px;
-		color: rgba(245, 214, 173, 0.9);
+		color: rgb(var(--piano-soft-rgb) / 0.9);
 	}
 
 	.piano__song:hover {
-		border-color: rgba(232, 167, 101, 0.45);
-		background: rgba(232, 167, 101, 0.1);
+		border-color: rgb(var(--piano-rgb) / 0.45);
+		background: rgb(var(--piano-rgb) / 0.1);
 		transform: translateY(-1px);
 	}
 
 	.piano__song.is-on {
-		border-color: rgba(232, 167, 101, 0.7);
-		background: rgba(232, 167, 101, 0.16);
+		border-color: rgb(var(--piano-rgb) / 0.7);
+		background: rgb(var(--piano-rgb) / 0.16);
 	}
 
 	.piano__song.is-playing {
@@ -3882,13 +3942,13 @@ function jumpToOverview(event: MouseEvent): void {
 		0%,
 		100% {
 			box-shadow:
-				0 0 0 1px rgba(232, 167, 101, 0.45),
-				0 10px 24px -14px rgba(232, 167, 101, 0.7);
+				0 0 0 1px rgb(var(--piano-rgb) / 0.45),
+				0 10px 24px -14px rgb(var(--piano-rgb) / 0.7);
 		}
 		50% {
 			box-shadow:
-				0 0 0 1px rgba(232, 167, 101, 0.85),
-				0 12px 30px -12px rgba(232, 167, 101, 1);
+				0 0 0 1px rgb(var(--piano-rgb) / 0.85),
+				0 12px 30px -12px rgb(var(--piano-rgb) / 1);
 		}
 	}
 
@@ -3927,9 +3987,9 @@ function jumpToOverview(event: MouseEvent): void {
 		gap: 12px;
 		align-items: center;
 		padding: 10px 14px;
-		border: 1px solid rgba(232, 167, 101, 0.28);
+		border: 1px solid rgb(var(--piano-rgb) / 0.28);
 		border-radius: 14px;
-		background: linear-gradient(140deg, rgba(232, 167, 101, 0.14), rgba(255, 255, 255, 0.03));
+		background: linear-gradient(140deg, rgb(var(--piano-rgb) / 0.14), rgba(255, 255, 255, 0.03));
 	}
 
 	.piano__player-info {
@@ -3961,7 +4021,7 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	.piano__player-tempo b {
-		color: rgba(240, 196, 143, 0.95);
+		color: rgb(var(--piano-text-rgb) / 0.95);
 	}
 
 	.piano__player-bar {
@@ -3976,19 +4036,19 @@ function jumpToOverview(event: MouseEvent): void {
 		display: block;
 		height: 100%;
 		border-radius: 9999px;
-		background: linear-gradient(90deg, #f2b978, #dc8a3c);
+		background: linear-gradient(90deg, var(--piano-beam), var(--piano-accent-2));
 		transition: width 0.1s linear;
 	}
 
 	.piano__btn--gold {
-		border-color: rgba(232, 167, 101, 0.6);
-		background: linear-gradient(140deg, #f2b978, #dc8a3c);
+		border-color: rgb(var(--piano-rgb) / 0.6);
+		background: linear-gradient(140deg, var(--piano-beam), var(--piano-accent-2));
 		color: #2b1a0a;
 		font-weight: 600;
 	}
 
 	.piano__btn--gold:hover {
-		background: linear-gradient(140deg, #f2b978, #dc8a3c);
+		background: linear-gradient(140deg, var(--piano-beam), var(--piano-accent-2));
 		color: #2b1a0a;
 		filter: brightness(1.07);
 	}
@@ -4009,7 +4069,7 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	.piano__overview:hover {
-		border-color: rgba(232, 167, 101, 0.45);
+		border-color: rgb(var(--piano-rgb) / 0.45);
 		background: rgba(0, 0, 0, 0.44);
 	}
 
@@ -4065,9 +4125,9 @@ function jumpToOverview(event: MouseEvent): void {
 		position: absolute;
 		top: 0;
 		bottom: 0;
-		border: 1px solid rgba(232, 167, 101, 0.85);
+		border: 1px solid rgb(var(--piano-rgb) / 0.85);
 		border-radius: 6px;
-		background: rgba(232, 167, 101, 0.14);
+		background: rgb(var(--piano-rgb) / 0.14);
 		pointer-events: none;
 		transition: left 0.25s ease, width 0.25s ease;
 	}
@@ -4079,8 +4139,8 @@ function jumpToOverview(event: MouseEvent): void {
 		height: 12px;
 		margin-left: -2px;
 		border-radius: 2px;
-		background: #f2b978;
-		box-shadow: 0 0 8px rgba(242, 185, 120, 0.9);
+		background: var(--piano-beam);
+		box-shadow: 0 0 8px rgb(var(--piano-glow-rgb) / 0.9);
 	}
 
 	/* 窄屏时横向滚动，保证每个白键都还按得下 */
@@ -4096,7 +4156,7 @@ function jumpToOverview(event: MouseEvent): void {
 
 	.piano__scroll::-webkit-scrollbar-thumb {
 		border-radius: 9999px;
-		background: rgba(232, 167, 101, 0.45);
+		background: rgb(var(--piano-rgb) / 0.45);
 	}
 
 	/* ────────────────────────────────────────────────
@@ -4104,20 +4164,31 @@ function jumpToOverview(event: MouseEvent): void {
 	 * 把金色抽成变量之后，切换主题只要换一组值
 	 * ────────────────────────────────────────────────*/
 	.piano {
+		/* 界面配色的分量形式：界面里几十处半透明色都写成 rgb(var(--piano-rgb) / a)，
+		   于是换主题只要改这几行，不用去逐个替换颜色 */
+		--piano-rgb: 232 167 101;
+		--piano-soft-rgb: 245 214 173;
+		--piano-text-rgb: 240 196 143;
+		--piano-glow-rgb: 242 185 120;
 		--piano-accent: #e8a765;
 		--piano-accent-2: #dc8a3c;
-		--piano-accent-soft: rgba(232, 167, 101, 0.28);
-		--piano-glow: rgba(242, 185, 120, 0.9);
+		--piano-accent-soft: rgb(var(--piano-rgb) / 0.28);
+		--piano-glow: rgb(var(--piano-glow-rgb) / 0.9);
 		--piano-on-1: #f7c98a;
 		--piano-on-2: #e09a4c;
 		--piano-beam: #f2b978;
 	}
 
+	/* 霓虹紫：整套换色，不只是舞台 —— HUD、曲库、结算、设置跟着一起变 */
 	.piano.theme-neon {
+		--piano-rgb: 183 139 255;
+		--piano-soft-rgb: 209 180 255;
+		--piano-text-rgb: 196 181 253;
+		--piano-glow-rgb: 176 140 255;
 		--piano-accent: #b78bff;
 		--piano-accent-2: #7c4dff;
-		--piano-accent-soft: rgba(150, 110, 255, 0.32);
-		--piano-glow: rgba(168, 130, 255, 0.95);
+		--piano-accent-soft: rgb(var(--piano-rgb) / 0.32);
+		--piano-glow: rgb(var(--piano-glow-rgb) / 0.95);
 		--piano-on-1: #c9a6ff;
 		--piano-on-2: #7c4dff;
 		--piano-beam: #9d6bff;
@@ -4190,7 +4261,7 @@ function jumpToOverview(event: MouseEvent): void {
 	.piano__runway-grid {
 		background: repeating-linear-gradient(
 			to bottom,
-			rgba(245, 214, 173, 0.22) 0 1px,
+			rgb(var(--piano-soft-rgb) / 0.22) 0 1px,
 			transparent 1px var(--beat-h, 60px)
 		);
 	}
@@ -4198,7 +4269,7 @@ function jumpToOverview(event: MouseEvent): void {
 	.piano__runway-bars {
 		background: repeating-linear-gradient(
 			to bottom,
-			rgba(245, 214, 173, 0.46) 0 2px,
+			rgb(var(--piano-soft-rgb) / 0.46) 0 2px,
 			transparent 2px calc(var(--beat-h, 60px) * 4)
 		);
 		/* 负延时 = 把这个图案往下挪几拍，好让亮线落在小节头上 */
@@ -4556,7 +4627,7 @@ function jumpToOverview(event: MouseEvent): void {
 
 .piano__key.is-coming:not(.is-down) {
 	box-shadow:
-		inset 0 0 0 2px rgba(245, 214, 173, 0.55),
+		inset 0 0 0 2px rgb(var(--piano-soft-rgb) / 0.55),
 		0 0 18px -4px var(--piano-glow);
 }
 
@@ -4595,13 +4666,13 @@ function jumpToOverview(event: MouseEvent): void {
 	.piano__chord {
 		margin-left: auto;
 		padding: 4px 12px;
-		border: 1px solid rgba(232, 167, 101, 0.4);
+		border: 1px solid rgb(var(--piano-rgb) / 0.4);
 		border-radius: 9999px;
-		background: rgba(232, 167, 101, 0.14);
+		background: rgb(var(--piano-rgb) / 0.14);
 		font-size: 12px;
 		font-weight: 600;
 		letter-spacing: 0.04em;
-		color: rgba(245, 214, 173, 0.95);
+		color: rgb(var(--piano-soft-rgb) / 0.95);
 		animation: piano-pop 0.18s ease;
 	}
 
@@ -4633,9 +4704,9 @@ function jumpToOverview(event: MouseEvent): void {
 		align-items: baseline;
 		gap: 8px;
 		padding: 10px 18px;
-		border: 1px solid rgba(232, 167, 101, 0.55);
+		border: 1px solid rgb(var(--piano-rgb) / 0.55);
 		border-radius: 9999px;
-		background: linear-gradient(140deg, rgba(242, 185, 120, 0.96), rgba(220, 138, 60, 0.92));
+		background: linear-gradient(140deg, rgb(var(--piano-glow-rgb) / 0.96), rgba(220, 138, 60, 0.92));
 		color: #2b1a0a;
 		font-size: 13px;
 		cursor: pointer;
@@ -4708,7 +4779,7 @@ function jumpToOverview(event: MouseEvent): void {
 	.piano__rec-status {
 		margin-left: auto;
 		font-size: 11px;
-		color: rgba(240, 196, 143, 0.9);
+		color: rgb(var(--piano-text-rgb) / 0.9);
 		animation: piano-pop 0.2s ease;
 	}
 
@@ -4716,7 +4787,7 @@ function jumpToOverview(event: MouseEvent): void {
 	.piano__loop-tag,
 	.piano__next {
 		padding: 4px 10px;
-		border: 1px solid rgba(232, 167, 101, 0.35);
+		border: 1px solid rgb(var(--piano-rgb) / 0.35);
 		border-radius: 9999px;
 		font-size: 11px;
 		color: rgba(255, 255, 255, 0.8);
@@ -4724,7 +4795,7 @@ function jumpToOverview(event: MouseEvent): void {
 
 	.piano__next b {
 		font-size: 12px;
-		color: rgba(245, 214, 173, 0.98);
+		color: rgb(var(--piano-soft-rgb) / 0.98);
 	}
 
 	/* 键位字符：比音名更要紧，单独给一块小牌子 */
@@ -4732,7 +4803,7 @@ function jumpToOverview(event: MouseEvent): void {
 		margin-left: 6px;
 		padding: 1px 6px;
 		border-radius: 5px;
-		background: rgba(245, 214, 173, 0.16);
+		background: rgb(var(--piano-soft-rgb) / 0.16);
 		font-style: normal;
 		font-size: 11px;
 		font-weight: 700;
@@ -4774,11 +4845,11 @@ function jumpToOverview(event: MouseEvent): void {
 		gap: 8px;
 		align-items: center;
 		padding: 8px 12px;
-		border: 1px solid rgba(232, 167, 101, 0.3);
+		border: 1px solid rgb(var(--piano-rgb) / 0.3);
 		border-radius: 14px;
 		background: linear-gradient(
 			140deg,
-			rgba(232, 167, 101, 0.12),
+			rgb(var(--piano-rgb) / 0.12),
 			rgba(255, 255, 255, 0.03)
 		);
 	}
@@ -4801,7 +4872,7 @@ function jumpToOverview(event: MouseEvent): void {
 
 	.piano__hud-item b {
 		font-size: 13px;
-		color: rgba(245, 214, 173, 0.98);
+		color: rgb(var(--piano-soft-rgb) / 0.98);
 	}
 
 	/* 连击上双之后给它一点光 */
@@ -4890,7 +4961,7 @@ function jumpToOverview(event: MouseEvent): void {
 		gap: 14px;
 		align-items: center;
 		padding: 10px 18px;
-		border: 1px solid rgba(232, 167, 101, 0.35);
+		border: 1px solid rgb(var(--piano-rgb) / 0.35);
 		border-radius: 16px;
 		background: rgba(12, 8, 5, 0.86);
 		backdrop-filter: blur(10px);
@@ -4920,7 +4991,7 @@ function jumpToOverview(event: MouseEvent): void {
 	.piano__ready-title {
 		font-size: 14px;
 		font-weight: 700;
-		color: rgba(245, 214, 173, 0.98);
+		color: rgb(var(--piano-soft-rgb) / 0.98);
 	}
 
 	.piano__ready-meta,
@@ -4937,7 +5008,7 @@ function jumpToOverview(event: MouseEvent): void {
 		margin: 2px 0;
 		padding: 4px 10px;
 		border-radius: 9px;
-		background: rgba(245, 214, 173, 0.1);
+		background: rgb(var(--piano-soft-rgb) / 0.1);
 	}
 
 	.piano__ready-keys i {
@@ -4992,7 +5063,7 @@ function jumpToOverview(event: MouseEvent): void {
 		font-style: normal;
 		font-size: 11px;
 		letter-spacing: 0.3em;
-		color: rgba(245, 214, 173, 0.7);
+		color: rgb(var(--piano-soft-rgb) / 0.7);
 	}
 
 	.piano__combo.is-hot b {
@@ -5140,7 +5211,7 @@ function jumpToOverview(event: MouseEvent): void {
 		align-items: center;
 		width: min(92vw, 420px);
 		padding: 26px 26px 22px;
-		border: 1px solid rgba(232, 167, 101, 0.4);
+		border: 1px solid rgb(var(--piano-rgb) / 0.4);
 		border-radius: 20px;
 		background: linear-gradient(160deg, rgba(32, 21, 12, 0.98), rgba(14, 9, 5, 0.99));
 		box-shadow:
@@ -5156,22 +5227,22 @@ function jumpToOverview(event: MouseEvent): void {
 		justify-content: center;
 		width: 84px;
 		height: 84px;
-		border: 2px solid rgba(232, 167, 101, 0.55);
+		border: 2px solid rgb(var(--piano-rgb) / 0.55);
 		border-radius: 50%;
 		background: radial-gradient(
 			circle at 50% 30%,
-			rgba(245, 214, 173, 0.22),
+			rgb(var(--piano-soft-rgb) / 0.22),
 			transparent 68%
 		);
 		font-size: 44px;
 		font-weight: 800;
 		line-height: 1;
-		color: rgba(245, 214, 173, 0.95);
+		color: rgb(var(--piano-soft-rgb) / 0.95);
 		animation: rank-reveal 0.62s cubic-bezier(0.22, 0.68, 0.32, 1);
 	}
 
 	.piano__result-rank.is-a {
-		border-color: rgba(232, 167, 101, 0.75);
+		border-color: rgb(var(--piano-rgb) / 0.75);
 		color: #ffe6b8;
 	}
 
@@ -5212,7 +5283,7 @@ function jumpToOverview(event: MouseEvent): void {
 	.piano__result-title {
 		font-size: 17px;
 		font-weight: 700;
-		color: rgba(245, 214, 173, 0.98);
+		color: rgb(var(--piano-soft-rgb) / 0.98);
 	}
 
 	.piano__result-meta {
@@ -5264,7 +5335,7 @@ function jumpToOverview(event: MouseEvent): void {
 
 	.piano__result-facts b {
 		font-size: 14px;
-		color: rgba(245, 214, 173, 0.95);
+		color: rgb(var(--piano-soft-rgb) / 0.95);
 	}
 
 	/* 分项：一眼看出这一局强在哪、漏在哪 */
@@ -5365,10 +5436,10 @@ function jumpToOverview(event: MouseEvent): void {
 
 	.piano__hud-best {
 		padding: 4px 10px;
-		border: 1px dashed rgba(232, 167, 101, 0.4);
+		border: 1px dashed rgb(var(--piano-rgb) / 0.4);
 		border-radius: 9999px;
 		font-size: 11px;
-		color: rgba(245, 214, 173, 0.9);
+		color: rgb(var(--piano-soft-rgb) / 0.9);
 	}
 
 	.piano__hud-actions {
@@ -5381,7 +5452,7 @@ function jumpToOverview(event: MouseEvent): void {
 		margin-left: 6px;
 		padding: 1px 7px;
 		border-radius: 9999px;
-		background: linear-gradient(140deg, #f2b978, #dc8a3c);
+		background: linear-gradient(140deg, var(--piano-beam), var(--piano-accent-2));
 		color: #2b1a0a;
 		font-size: 10px;
 		font-style: normal;

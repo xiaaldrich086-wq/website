@@ -26,6 +26,8 @@ export type PianoPrefs = {
 	window?: string;
 	/** 上次用的游戏模式 */
 	mode?: string;
+	/** 舞台/界面配色 */
+	theme?: string;
 };
 
 export function loadPrefs(): PianoPrefs {
