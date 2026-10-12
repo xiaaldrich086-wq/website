@@ -107,19 +107,21 @@ export const musicPlayerConfig: MusicPlayerConfig = {
 			rippleAccent: 1.0,
 		},
 		// 主题色：想调别的颜色改这里，需与站点主题色相协调
-		// 幻想变现：黄金时刻暖金系（深铜 → 暖金），替代原先的水青蓝冷色
+		// 与站点一致的「冷 → 暖」六段：夜蓝 → 深蓝 → 灰蓝 → 冷雾 → 暖金 → 暖白。
+		// 地形大面积走前四段（冷），只有高能量/明亮处才爬到后两段（暖）——
+		// 这样暖色是"亮起来的那一刻"，不是底色。
 		theme: {
-			base1: "#151009",
-			base2: "#151009",
-			coolCore: "#8a5a30",
-			coolEdge: "#d9a469",
-			warmCore: "#e8a765",
+			base1: "#0d1020",
+			base2: "#2a3350",
+			coolCore: "#5a6a9a",
+			coolEdge: "#9aa8c8",
+			warmCore: "#e8b98a",
 			warmEdge: "#f2d9bc",
-			rippleColor: "#d19a5a",
-			// 波纹冷暖锚点：安静/低频偏深铜、明亮/高频偏暖金，与地形冷暖同步联动
-			rippleCool: "#a9764a",
-			rippleWarm: "#e8b48c",
-			fogColor: "#0f0906",
+			rippleColor: "#9aa8c8",
+			// 波纹冷暖锚点：安静/低频偏冷雾、明亮/高频偏暖金，与地形冷暖同步联动
+			rippleCool: "#5a6a9a",
+			rippleWarm: "#e8b98a",
+			fogColor: "#0d1020",
 			glowIntensity: 0.72,
 		},
 	},

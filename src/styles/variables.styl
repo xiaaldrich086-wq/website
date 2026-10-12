@@ -255,19 +255,22 @@
   --sidebar-width-desktop: 320px
 
 /* ===== 阴影变量 ===== */
+/* 阴影一律走冷蓝黑（rgb(13 16 32)）而不是中性黑：
+   中性黑会把卡片压出"黑金"那股硬感，冷蓝黑的投影才是柔的。
+   模糊半径给大、透明度给低 —— 二次元底色的柔和感主要来自这里。 */
 :root
   /* 基础阴影 */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05)
-  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1)
-  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1)
-  --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.1)
-  --shadow-2xl: 0 25px 50px rgba(0, 0, 0, 0.25)
+  --shadow-sm: 0 2px 6px rgb(13 16 32 / 0.06)
+  --shadow-md: 0 8px 20px -6px rgb(13 16 32 / 0.14)
+  --shadow-lg: 0 16px 34px -12px rgb(13 16 32 / 0.18)
+  --shadow-xl: 0 26px 48px -18px rgb(13 16 32 / 0.2)
+  --shadow-2xl: 0 34px 64px -22px rgb(13 16 32 / 0.28)
   
   /* 特殊阴影 */
-  --shadow-navbar: 0 4px 16px rgba(0, 0, 0, 0.1)
-  --shadow-navbar-dark: 0 4px 16px rgba(0, 0, 0, 0.2)
-  --shadow-button: 0 4px 12px rgba(0, 0, 0, 0.15)
-  --shadow-button-dark: 0 4px 12px rgba(255, 255, 255, 0.1)
+  --shadow-navbar: 0 10px 30px -14px rgb(13 16 32 / 0.18)
+  --shadow-navbar-dark: 0 10px 30px -14px rgb(0 0 0 / 0.5)
+  --shadow-button: 0 10px 22px -10px rgb(13 16 32 / 0.28)
+  --shadow-button-dark: 0 10px 22px -10px rgb(0 0 0 / 0.45)
 
   /* 导航栏玻璃高光与发丝线（明色） */
   --navbar-glass-highlight: rgba(255, 255, 255, 0.18)

@@ -105,17 +105,19 @@ const dummyScale = new THREE.Vector3();
 
 function getThemeColors() {
 	const theme = musicPlayerConfig.visualizer?.theme;
-	const rippleFallback = theme?.rippleColor ?? "#d19a5a";
+	const rippleFallback = theme?.rippleColor ?? "#9aa8c8";
 	return {
-		base1: new THREE.Color(theme?.base1 ?? "#151009"),
-		base2: new THREE.Color(theme?.base2 ?? "#1b130b"),
-		coolCore: new THREE.Color(theme?.coolCore ?? "#8a5a30"),
-		coolEdge: new THREE.Color(theme?.coolEdge ?? "#d9a469"),
-		warmCore: new THREE.Color(theme?.warmCore ?? "#e8a765"),
-		warmEdge: new THREE.Color(theme?.warmEdge ?? "#f7e0b8"),
+		// 兜底值与 musicConfig 的「冷 → 暖」六段保持一致：
+		// 不一致的话，配置里漏一个键就会悄悄退回旧的暖金
+		base1: new THREE.Color(theme?.base1 ?? "#0d1020"),
+		base2: new THREE.Color(theme?.base2 ?? "#2a3350"),
+		coolCore: new THREE.Color(theme?.coolCore ?? "#5a6a9a"),
+		coolEdge: new THREE.Color(theme?.coolEdge ?? "#9aa8c8"),
+		warmCore: new THREE.Color(theme?.warmCore ?? "#e8b98a"),
+		warmEdge: new THREE.Color(theme?.warmEdge ?? "#f2d9bc"),
 		rippleCool: new THREE.Color(theme?.rippleCool ?? rippleFallback),
 		rippleWarm: new THREE.Color(
-			theme?.rippleWarm ?? theme?.warmEdge ?? "#e8b48c",
+			theme?.rippleWarm ?? theme?.warmEdge ?? "#e8b98a",
 		),
 		glowIntensity: theme?.glowIntensity ?? 1.2,
 	};

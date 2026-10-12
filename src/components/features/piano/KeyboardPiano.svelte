@@ -3643,12 +3643,13 @@ function jumpToOverview(event: MouseEvent): void {
 		min-width: 0;
 		margin-right: 2px;
 		border-radius: 0 0 8px 8px;
-		/* 四停靠渐变换出象牙质感：顶部亮、中部温润、靠近下沿转灰 */
+		/* 四停靠渐变换出象牙质感：顶部亮、中部温润、靠近下沿转灰。
+		   色相偏冷（微蓝的白）—— 暖白会把整页拉回暖调，二次元底色要的是冷 */
 		background: linear-gradient(
 			180deg,
-			#fffdf8 0%,
-			#f7f2e8 12%,
-			#efe9dc 72%,
+			#fdfdff 0%,
+			#f3f5fa 12%,
+			#e7eaf2 72%,
 			#ded6c4 100%
 		);
 		/* 0 8px 0 画出键体下沿的厚度；inset 右侧一条细线分开相邻键 */
@@ -3699,12 +3700,13 @@ function jumpToOverview(event: MouseEvent): void {
 		width: calc(58% / var(--white-count, 15));
 		height: 62%;
 		border-radius: 0 0 6px 6px;
-		background: linear-gradient(180deg, #4c4238 0%, #2a2320 46%, #17130f 100%);
+		/* 黑键走冷蓝黑：原来的暖棕黑是"黑金"那股厚重感的来源之一 */
+		background: linear-gradient(180deg, #3a4260 0%, #232a44 46%, #141a2e 100%);
 		box-shadow:
 			inset 0 1px 0 rgba(255, 255, 255, 0.16),
 			inset 0 -2px 4px rgba(0, 0, 0, 0.5),
-			0 8px 0 #0d0a08,
-			0 14px 16px -8px rgba(0, 0, 0, 0.7);
+			0 8px 0 #0b0f1c,
+			0 14px 16px -8px rgba(6, 10, 22, 0.7);
 		/* 黑键抬得更高，形成立体的琴键高低差 */
 		transform: translateX(-50%) translateZ(24px);
 		z-index: 2;
@@ -3741,7 +3743,7 @@ function jumpToOverview(event: MouseEvent): void {
 		font-size: 10px;
 		font-weight: 600;
 		letter-spacing: 0.04em;
-		color: rgba(60, 45, 30, 0.62);
+		color: rgba(42, 50, 70, 0.62);
 		pointer-events: none;
 	}
 
@@ -4275,18 +4277,22 @@ function jumpToOverview(event: MouseEvent): void {
 	 * ────────────────────────────────────────────────*/
 	.piano {
 		/* 界面配色的分量形式：界面里几十处半透明色都写成 rgb(var(--piano-rgb) / a)，
-		   于是换主题只要改这几行，不用去逐个替换颜色 */
-		--piano-rgb: 232 167 101;
-		--piano-soft-rgb: 245 214 173;
-		--piano-text-rgb: 240 196 143;
-		--piano-glow-rgb: 242 185 120;
-		--piano-accent: #e8a765;
-		--piano-accent-2: #dc8a3c;
+		   于是换主题只要改这几行，不用去逐个替换颜色。
+
+		   配色跟站点一致：冷色（--piano-rgb 一族）负责结构 —— 边框、面板、静态状态；
+		   暖色（accent / on / beam / glow）只在**按下、发声、判定**这些状态里出现。
+		   暖金是"此刻有人弹"的信号，不是背景色。 */
+		--piano-rgb: 90 106 154;
+		--piano-soft-rgb: 154 168 200;
+		--piano-text-rgb: 184 194 216;
+		--piano-glow-rgb: 232 185 138;
+		--piano-accent: #e8b98a;
+		--piano-accent-2: #d19a5a;
 		--piano-accent-soft: rgb(var(--piano-rgb) / 0.28);
 		--piano-glow: rgb(var(--piano-glow-rgb) / 0.9);
-		--piano-on-1: #f7c98a;
-		--piano-on-2: #e09a4c;
-		--piano-beam: #f2b978;
+		--piano-on-1: #f2d9bc;
+		--piano-on-2: #e8b98a;
+		--piano-beam: #e8b98a;
 	}
 
 	/* 霓虹紫：整套换色，不只是舞台 —— HUD、曲库、结算、设置跟着一起变 */
