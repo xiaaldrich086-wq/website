@@ -15,6 +15,8 @@ import {
 	difficultyOf,
 	GRADE_LABEL,
 	type Grade,
+	holdVerdict,
+	isHold,
 	type JudgeState,
 	newJudgeState,
 	resolvePress,
@@ -722,6 +724,14 @@ function setTheme(next: "gold" | "neon"): void {
 	savePrefs({ theme: next });
 }
 
+/** 宽松档：只判时机不判音高，开荒时先找到节奏 */
+function setAssist(on: boolean): void {
+	if (assistMode === on) return;
+	allNotesOff();
+	assistMode = on;
+	savePrefs({ assist: on });
+}
+
 function setVolume(v: number): void {
 	volume = v;
 	if (master && ctx) master.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
@@ -919,6 +929,29 @@ function tick(): void {
 		}
 	}
 
+	// 长音：按到尾巴算过关，提前松手算「断」
+	if (judging && holds.size > 0) {
+		const seconds = elapsed * spb;
+		for (const [midi, note] of [...holds]) {
+			const verdict = holdVerdict(note, seconds);
+			const held = active.some((a) => a.midi === midi);
+			if (held) {
+				if (verdict === "ok") {
+					holds.delete(midi);
+					holdingKeys = holdingKeys.filter((m) => m !== midi);
+					spawnSparks(midi);
+				}
+				continue;
+			}
+			holds.delete(midi);
+			holdingKeys = holdingKeys.filter((m) => m !== midi);
+			if (verdict === "broken") {
+				judge = applyGrade(judge, "broken");
+				markMiss(midi, "broken");
+			}
+		}
+	}
+
 	songPos = elapsed;
 	if (!looping && elapsed > totalBeats + 0.6) {
 		const wasJudging = judging;
@@ -938,6 +971,9 @@ function stopPlayback(reset = true): void {
 	for (const id of scheduled) window.clearTimeout(id);
 	scheduled = [];
 	clearVisuals();
+	// 停播时把长音状态一并清掉：否则暂停会被当成"松手"，白记一串「断」
+	holds.clear();
+	holdingKeys = [];
 	allNotesOff();
 	isPlaying = false;
 	hintMidi = null;
@@ -1101,6 +1137,12 @@ let missKeyTimer: ReturnType<typeof setTimeout> | null = null;
 let comboMilestone = $state<{ value: number; id: number } | null>(null);
 /** 本局是否刷新了纪录 */
 let newRecord = $state(false);
+/** 宽松档：只看时间不看音高，用来开荒新曲子 */
+let assistMode = $state(false);
+/** 正在按住的长音（按下的 midi → 谱面里的那个音） */
+const holds = new Map<number, ChartNote>();
+/** 按住中的琴键，用来在键上画呼吸圈 */
+let holdingKeys = $state<number[]>([]);
 /** 当前"曲子 + 模式 + 窗口"下的最佳成绩 */
 let best = $state<BestScore | null>(null);
 /** 结算里的分数滚动值：揭开时数上去，比直接蹦出一个数字有仪式感 */
@@ -1155,6 +1197,7 @@ const RESULT_ROWS: { grade: Grade; label: string }[] = [
 	{ grade: "ok", label: "差" },
 	{ grade: "wrong", label: "错音" },
 	{ grade: "miss", label: "漏" },
+	{ grade: "broken", label: "断" },
 ];
 
 /** 各档的标识色：判定提示、明细条、判定线痕迹共用一套，免得各写各的 */
@@ -1164,6 +1207,7 @@ const GRADE_COLOR: Record<Grade, string> = {
 	ok: "#c9c2b4",
 	wrong: "#ff9b8a",
 	miss: "#8d867e",
+	broken: "#ffb27a",
 };
 
 /** 明细条的长度：按各类占比画，非零至少给一点宽度免得看不见 */
@@ -1211,9 +1255,9 @@ function flashJudge(grade: Grade): void {
 	}, 680);
 }
 
-/** 漏音：提示 + 在那一颗琴键上闪红圈 */
-function markMiss(midi: number): void {
-	flashJudge("miss");
+/** 漏音/断：提示 + 在那一颗琴键上闪红圈（默认「漏」，长音松早了传「断」） */
+function markMiss(midi: number, grade: Grade = "miss"): void {
+	flashJudge(grade);
 	missKey = midi;
 	if (missKeyTimer) clearTimeout(missKeyTimer);
 	missKeyTimer = window.setTimeout(() => {
@@ -1266,6 +1310,8 @@ function startGame(mode: GameMode): void {
 	missKey = null;
 	traces = [];
 	scoreShown = 0;
+	holds.clear();
+	holdingKeys = [];
 	clearLoop();
 	stopPlayback();
 	// 先把音域与可弹层对齐：倒计时里的"要用的键"才报得准，也开始就落在对的地方
@@ -1307,6 +1353,8 @@ function exitGame(): void {
 	missKey = null;
 	traces = [];
 	scoreShown = 0;
+	holds.clear();
+	holdingKeys = [];
 	stopPlayback();
 }
 
@@ -1335,10 +1383,17 @@ function finishGame(): void {
 function judgePress(midi: number): void {
 	if (!judging || !isPlaying || chart.length === 0) return;
 	const at = (performance.now() - songStart) / 1000;
-	const { grade } = resolvePress(chart, midi, at, windows);
+	const { note, grade } = resolvePress(chart, midi, at, windows, assistMode);
+	// 宽松档下"按了没有对应音符的键"不算错：开荒时不至于一按就断连击
+	if (assistMode && !note) return;
 	judge = applyGrade(judge, grade);
 	flashJudge(grade);
 	spawnTrace(midi, grade);
+	// 长音：先记下来，等松开（或按到尾巴）再结算
+	if (note && isHold(note)) {
+		holds.set(midi, note);
+		if (!holdingKeys.includes(midi)) holdingKeys = [...holdingKeys, midi];
+	}
 	if (grade !== "wrong" && grade !== "miss") celebrate(judge.combo);
 }
 
@@ -2083,6 +2138,9 @@ onMount(() => {
 	if (prefs.theme === "neon" || prefs.theme === "gold") {
 		stageTheme = prefs.theme;
 	}
+	if (typeof prefs.assist === "boolean") {
+		assistMode = prefs.assist;
+	}
 
 	// 分享链接：/piano/#r=… → 载入对方的演奏（不自动播放，等用户点「回放」）
 	if (location.hash.startsWith("#r=")) {
@@ -2636,6 +2694,27 @@ function jumpToOverview(event: MouseEvent): void {
 						独奏
 					</button>
 				</div>
+				<!-- 判定：默认按音高，宽松档只判时机（开荒新曲子用） -->
+				<div class="piano__chips">
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={!assistMode}
+						title="按下的音必须和谱面一致，按错记错音"
+						onclick={() => setAssist(false)}
+					>
+						按音高
+					</button>
+					<button
+						type="button"
+						class="piano__chip"
+						class:is-on={assistMode}
+						title="只看时机不看音高：按对拍子就算命中，用来开荒"
+						onclick={() => setAssist(true)}
+					>
+						只判时机
+					</button>
+				</div>
 				<div class="piano__chips">
 					{#each WINDOW_ORDER as preset (preset)}
 						<button
@@ -2817,10 +2896,14 @@ function jumpToOverview(event: MouseEvent): void {
 			</span>
 			<span class="piano__hud-detail">
 				完美 {judge.counts.perfect} · 好 {judge.counts.good} · 差 {judge.counts.ok} · 错音 {judge
-					.counts.wrong} · 漏 {judge.counts.miss}
+					.counts.wrong} · 漏 {judge.counts.miss}{judge.counts.broken > 0
+					? ` · 断 ${judge.counts.broken}`
+					: ""}
 			</span>
 			<span class="piano__hud-mode">
-				{gameMode === "solo" ? "独奏" : "跟弹"} · {WINDOW_LABEL[gameWindow]}窗口
+				{gameMode === "solo" ? "独奏" : "跟弹"} · {WINDOW_LABEL[gameWindow]}窗口{assistMode
+					? " · 只判时机"
+					: ""}
 			</span>
 			{#if best}
 				<span class="piano__hud-best">最佳 {best.score}（{best.rank}）</span>
@@ -2926,6 +3009,7 @@ function jumpToOverview(event: MouseEvent): void {
 						class:is-ok={f.grade === "ok"}
 						class:is-wrong={f.grade === "wrong"}
 						class:is-miss={f.grade === "miss"}
+						class:is-broken={f.grade === "broken"}
 					>
 						{f.text}
 					</span>
@@ -3013,6 +3097,7 @@ function jumpToOverview(event: MouseEvent): void {
 				class:is-miss={missKey === k.midi}
 				class:is-locked={!labelFor(k.midi)}
 				class:is-coming={comingKeys.has(k.midi)}
+				class:is-holding={holdingKeys.includes(k.midi)}
 				title={labelFor(k.midi) ? undefined : "这一层弹不到，按 [ 或 ] 换层"}
 				style={`--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
@@ -3036,6 +3121,7 @@ function jumpToOverview(event: MouseEvent): void {
 				class:is-miss={missKey === k.midi}
 				class:is-locked={!labelFor(k.midi)}
 				class:is-coming={comingKeys.has(k.midi)}
+				class:is-holding={holdingKeys.includes(k.midi)}
 				title={labelFor(k.midi) ? undefined : "这一层弹不到，按 [ 或 ] 换层"}
 				style={`left:${k.left}%;--vel:${sounding.get(k.midi)?.velocity ?? 0};--i:${i}`}
 				onpointerdown={(e) => pressPointer(e, k.midi)}
@@ -4619,35 +4705,55 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	/* ── 键位提示：不可弹的键、即将到来的键 ──
-   当前键位层只有两个八度，视野里另外那半边键盘按不到；
-   即将到来的音提前点亮，给人留出找键的时间（字符在瀑布条上）。 */
-.piano__key.is-locked:not(.is-down) {
-	filter: brightness(0.62) saturate(0.5);
-}
+	   当前键位层只有两个八度，视野里另外那半边键盘按不到；
+	   即将到来的音提前点亮，给人留出找键的时间（字符在瀑布条上）。 */
+	.piano__key.is-locked:not(.is-down) {
+		filter: brightness(0.62) saturate(0.5);
+	}
 
-.piano__key.is-coming:not(.is-down) {
-	box-shadow:
-		inset 0 0 0 2px rgb(var(--piano-soft-rgb) / 0.55),
-		0 0 18px -4px var(--piano-glow);
-}
+	.piano__key.is-coming:not(.is-down) {
+		box-shadow:
+			inset 0 0 0 2px rgb(var(--piano-soft-rgb) / 0.55),
+			0 0 18px -4px var(--piano-glow);
+	}
 
-.piano__key.is-coming:not(.is-down)::after {
-	opacity: 1;
-}
+	/* 长音按住中：外圈呼吸，提示"别松手" */
+	.piano__key.is-holding::after {
+		position: absolute;
+		inset: 3px;
+		border: 2px solid var(--piano-accent);
+		border-radius: 8px;
+		opacity: 0.9;
+		pointer-events: none;
+		animation: hold-breathe 0.9s ease-in-out infinite;
+		content: "";
+	}
 
-/* 判定进行中：键位字符变成主角 —— 这段时间全靠它找键 */
-.piano.is-judging .piano__key-label {
-	font-size: 12px;
-	font-weight: 800;
-}
+	@keyframes hold-breathe {
+		0%,
+		100% {
+			opacity: 0.4;
+			transform: scale(0.98);
+		}
+		50% {
+			opacity: 1;
+			transform: scale(1);
+		}
+	}
 
-.piano.is-judging .piano__key--white .piano__key-label {
-	color: rgba(38, 22, 8, 0.92);
-}
+	/* 判定进行中：键位字符变成主角 —— 这段时间全靠它找键 */
+	.piano.is-judging .piano__key-label {
+		font-size: 12px;
+		font-weight: 800;
+	}
 
-.piano.is-judging .piano__key--black .piano__key-label {
-	color: rgba(255, 236, 208, 0.95);
-}
+	.piano.is-judging .piano__key--white .piano__key-label {
+		color: rgba(38, 22, 8, 0.92);
+	}
+
+	.piano.is-judging .piano__key--black .piano__key-label {
+		color: rgba(255, 236, 208, 0.95);
+	}
 
 /* ── 音阶指南：调外音压暗（按下的瞬间仍然照常亮起来） ── */
 	.piano__key.is-out:not(.is-down) {
@@ -4929,6 +5035,10 @@ function jumpToOverview(event: MouseEvent): void {
 
 	.piano__judge.is-miss {
 		color: #8d867e;
+	}
+
+	.piano__judge.is-broken {
+		color: #ffb27a;
 	}
 
 	@keyframes judge-pop {

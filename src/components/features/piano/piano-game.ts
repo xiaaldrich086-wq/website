@@ -32,7 +32,14 @@ export const WINDOW_ORDER: WindowPreset[] = ["loose", "normal", "strict"];
 /** 默认窗口 */
 export const WINDOWS: Windows = WINDOW_PRESETS.normal;
 
-export type Grade = "perfect" | "good" | "ok" | "wrong" | "miss";
+export type Grade =
+	| "perfect"
+	| "good"
+	| "ok"
+	| "wrong"
+	| "miss"
+	/** 长音没按到底就松手 */
+	| "broken";
 
 export const GRADE_LABEL: Record<Grade, string> = {
 	perfect: "完美",
@@ -40,7 +47,29 @@ export const GRADE_LABEL: Record<Grade, string> = {
 	ok: "差",
 	wrong: "错音",
 	miss: "漏",
+	broken: "断",
 };
+
+/** 长音的门槛：写谱里的时值到这个长度才算"要按住"（秒） */
+export const HOLD_MIN = 0.32;
+/** 松手判定的宽限：差这么点就松也算按住（秒） */
+export const HOLD_TOLERANCE = 0.14;
+
+/** 这个音是不是长音 */
+export function isHold(note: ChartNote): boolean {
+	return note.dur >= HOLD_MIN;
+}
+
+/**
+ * 长音松手时的判决：按到尾巴附近算过关，否则算断。
+ * 纯函数，方便单独验证。
+ */
+export function holdVerdict(
+	note: ChartNote,
+	releasedAt: number,
+): "ok" | "broken" {
+	return releasedAt >= note.time + note.dur - HOLD_TOLERANCE ? "ok" : "broken";
+}
 
 export type ChartNote = {
 	midi: number;
@@ -92,7 +121,7 @@ export function newJudgeState(): JudgeState {
 		score: 0,
 		combo: 0,
 		maxCombo: 0,
-		counts: { perfect: 0, good: 0, ok: 0, wrong: 0, miss: 0 },
+		counts: { perfect: 0, good: 0, ok: 0, wrong: 0, miss: 0, broken: 0 },
 	};
 }
 
@@ -110,9 +139,9 @@ export function gradeScore(grade: Grade, combo: number): number {
 	}
 }
 
-/** 记一次判定，返回新状态（错音与漏都会断连击） */
+/** 记一次判定，返回新状态（错音、漏、断都会断连击） */
 export function applyGrade(state: JudgeState, grade: Grade): JudgeState {
-	const broke = grade === "wrong" || grade === "miss";
+	const broke = grade === "wrong" || grade === "miss" || grade === "broken";
 	const combo = broke ? 0 : state.combo + 1;
 	return {
 		score: state.score + gradeScore(grade, state.combo),
@@ -122,10 +151,10 @@ export function applyGrade(state: JudgeState, grade: Grade): JudgeState {
 	};
 }
 
-/** 准确率：完美算 1、好 0.7、差 0.4，错音与漏算 0 */
+/** 准确率：完美算 1、好 0.7、差 0.4，错音、漏、断算 0 */
 export function accuracy(state: JudgeState): number {
-	const { perfect, good, ok, wrong, miss } = state.counts;
-	const total = perfect + good + ok + wrong + miss;
+	const { perfect, good, ok, wrong, miss, broken } = state.counts;
+	const total = perfect + good + ok + wrong + miss + broken;
 	if (total === 0) return 1;
 	return (perfect + good * 0.7 + ok * 0.4) / total;
 }
@@ -140,6 +169,7 @@ export function rankOf(value: number): "S" | "A" | "B" | "C" {
 
 /**
  * 玩家按下某个音：在未判定的同音里找时间最近的一个。
+ * assist = true 时只看时间、不看音高（「只判时机」的宽松档，用来开荒新曲子）。
  * 找到就标记命中并给出档位；找不到（或最近的那个也超出窗口）算错音。
  */
 export function resolvePress(
@@ -147,11 +177,13 @@ export function resolvePress(
 	midi: number,
 	at: number,
 	windows: Windows = WINDOWS,
+	assist = false,
 ): { note: ChartNote | null; grade: Grade } {
 	let best: ChartNote | null = null;
 	let bestDist = Number.POSITIVE_INFINITY;
 	for (const note of chart) {
-		if (note.state !== "pending" || note.midi !== midi) continue;
+		if (note.state !== "pending") continue;
+		if (!assist && note.midi !== midi) continue;
 		const dist = Math.abs(note.time - at);
 		if (dist < bestDist) {
 			bestDist = dist;

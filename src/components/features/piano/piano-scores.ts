@@ -28,6 +28,8 @@ export type PianoPrefs = {
 	mode?: string;
 	/** 舞台/界面配色 */
 	theme?: string;
+	/** 是否开启「只判时机」的宽松档 */
+	assist?: boolean;
 };
 
 export function loadPrefs(): PianoPrefs {
