@@ -1727,6 +1727,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 function onKeyDown(e: KeyboardEvent): void {
 	if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+	// 曲库开着时，↑ ↓ / 回车 / Esc 先归曲库用 —— 放在输入框判断之前，
+	// 所以在搜索框里也能直接选曲（字母仍然照常输入）
+	if (showLibrary && songListKeyDown(e)) {
+		e.preventDefault();
+		return;
+	}
 	if (isTypingTarget(e.target)) return;
 
 	// 空格：延音
@@ -1928,6 +1934,91 @@ const songInfo = $derived.by(
 
 const starText = (n: number): string =>
 	"★".repeat(n) + "☆".repeat(Math.max(0, 3 - n));
+
+/* ── 曲库：缩略轮廓、筛选与逐首最佳 ── */
+
+/** 每首曲子的旋律轮廓（SVG polyline 的 points）：x = 时间、y = 音高倒置 */
+const songRolls = $derived.by(
+	() =>
+		new Map(
+			PIANO_SONGS.map((song) => {
+				const events = parseMelody(song.melody).filter((e) => e.midi !== null);
+				if (events.length < 2) return [song.id, ""] as const;
+				const midis = events.map((e) => e.midi as number);
+				const min = Math.min(...midis);
+				const span = Math.max(1, Math.max(...midis) - min);
+				const end = Math.max(
+					0.001,
+					events[events.length - 1].at + events[events.length - 1].dur,
+				);
+				const points = events
+					.map((e) => {
+						const x = (e.at / end) * 100;
+						// 上下各留 12：轮廓不贴边，看着才像一条线而不是一堵墙
+						const y = 88 - (((e.midi as number) - min) / span) * 76;
+						return `${x.toFixed(1)},${y.toFixed(1)}`;
+					})
+					.join(" ");
+				return [song.id, points] as const;
+			}),
+		),
+);
+
+/** 曲库搜索词与难度筛选 */
+let songQuery = $state("");
+let songFilter = $state<"all" | 1 | 2 | 3>("all");
+/** 键盘选到第几首（↑↓ 移动、回车播放） */
+let songCursor = $state(0);
+
+const filteredSongs = $derived.by(() => {
+	const q = songQuery.trim().toLowerCase();
+	return PIANO_SONGS.filter((song) => {
+		const info = songInfo.get(song.id);
+		if (songFilter !== "all" && info?.stars !== songFilter) return false;
+		if (q.length === 0) return true;
+		return (
+			song.title.toLowerCase().includes(q) ||
+			song.artist.toLowerCase().includes(q) ||
+			song.tags.some((tag) => tag.toLowerCase().includes(q))
+		);
+	});
+});
+
+/** 每首曲子在本模式 + 本判定窗口下的最佳成绩：直接印在卡片上 */
+const songBests = $derived.by(() => {
+	const mode = gameMode === "off" ? lastGameMode : gameMode;
+	return new Map(
+		PIANO_SONGS.map(
+			(song) =>
+				[song.id, loadBest(bestKey(song.id, mode, gameWindow))] as const,
+		),
+	);
+});
+
+/** 曲库的键盘操作：↑↓ 选、回车播放、Esc 关闭。返回 true = 这次按键被曲库用掉了 */
+function songListKeyDown(e: KeyboardEvent): boolean {
+	const list = filteredSongs;
+	if (e.code === "ArrowDown" || e.code === "ArrowUp") {
+		if (list.length === 0) return false;
+		songCursor =
+			(songCursor + (e.code === "ArrowDown" ? 1 : -1) + list.length) %
+			list.length;
+		const el = document.querySelector(`[data-song-index="${songCursor}"]`);
+		if (el instanceof HTMLElement) el.scrollIntoView({ block: "nearest" });
+		return true;
+	}
+	if (e.code === "Enter") {
+		const song = list[songCursor];
+		if (!song) return false;
+		toggleSong(song);
+		return true;
+	}
+	if (e.code === "Escape") {
+		showLibrary = false;
+		return true;
+	}
+	return false;
+}
 
 /** 曲库每首开头的 5 个音高（忽略节奏） */
 const OPENINGS = PIANO_SONGS.map((song) => ({
@@ -2560,47 +2651,98 @@ function jumpToOverview(event: MouseEvent): void {
 	{#if showLibrary}
 		<section class="piano__library">
 			<div class="piano__library-head">
-				<span class="piano__label">曲库 · {PIANO_SONGS.length} 首</span>
-				<span class="piano__hint">
-					点任意一首开始播放，再点一次暂停；播放中依然可以自己弹，两者会叠在一起
+				<span class="piano__label">
+					曲库 · {filteredSongs.length}<i>/{PIANO_SONGS.length}</i>
 				</span>
+				<div class="piano__library-tools">
+					<input
+						class="piano__search"
+						type="search"
+						placeholder="搜曲子 / 作者 / 标签"
+						aria-label="搜索曲子"
+						bind:value={songQuery}
+					/>
+					<div class="piano__chips">
+						<button
+							type="button"
+							class="piano__chip"
+							class:is-on={songFilter === "all"}
+							onclick={() => (songFilter = "all")}
+						>
+							全部
+						</button>
+						{#each [1, 2, 3] as level (level)}
+							<button
+								type="button"
+								class="piano__chip"
+								class:is-on={songFilter === level}
+								title={`只看难度 ${level} 星`}
+								onclick={() => (songFilter = level)}
+							>
+								{starText(level)}
+							</button>
+						{/each}
+					</div>
+				</div>
 			</div>
 			<ul class="piano__songs">
-				{#each PIANO_SONGS as song (song.id)}
+				{#each filteredSongs as song, i (song.id)}
+					{@const info = songInfo.get(song.id)}
+					{@const bestScore = songBests.get(song.id) ?? null}
 					<li>
 						<button
 							type="button"
 							class="piano__song"
 							class:is-on={currentSongId === song.id}
 							class:is-playing={currentSongId === song.id && isPlaying}
+							class:is-cursor={i === songCursor}
+							data-song-index={i}
 							title={song.note ?? ""}
 							onclick={() => toggleSong(song)}
 						>
-							<span class="piano__song-title">
-								{song.title}
-								{#if song.partial}<i class="piano__tag">片段</i>{/if}
-								{#if songInfo.get(song.id)}
-									<i
-										class="piano__stars"
-										title={`难度：每秒约 ${songInfo.get(song.id)?.density.toFixed(1)} 个音`}
+							<!-- 旋律轮廓：一眼看出这首是高亢、下行还是平缓 -->
+							<span class="piano__song-roll" aria-hidden="true">
+								<svg viewBox="0 0 100 100" preserveAspectRatio="none">
+									<polyline points={songRolls.get(song.id) ?? ""} />
+								</svg>
+							</span>
+							<span class="piano__song-body">
+								<span class="piano__song-title">
+									{song.title}
+									{#if song.partial}<i class="piano__tag">片段</i>{/if}
+								</span>
+								<span class="piano__song-meta">
+									{song.artist} · {song.bpm} BPM · {info?.density.toFixed(1)} 音/秒
+								</span>
+								<span class="piano__song-foot">
+									<span
+										class="piano__song-diff"
+										title={`难度 ${starText(info?.stars ?? 1)}：每秒约 ${info?.density.toFixed(1)} 个音`}
 									>
-										{starText(songInfo.get(song.id)?.stars ?? 1)}
-									</i>
-								{/if}
-							</span>
-							<span class="piano__song-meta">
-								{song.artist} · {song.bpm} BPM · {songInfo.get(song.id)?.density.toFixed(1)} 音/秒
-							</span>
-							{#if song.note}
-								<span class="piano__song-note">{song.note}</span>
-							{/if}
-							<span class="piano__song-tags">
-								{#each song.tags as t (t)}<i class="piano__tag">{t}</i>{/each}
+										{#each [1, 2, 3] as level (level)}
+											<i class:is-on={level <= (info?.stars ?? 1)}></i>
+										{/each}
+									</span>
+									{#if bestScore}
+										<span class="piano__song-best" title="当前模式与判定窗口下的最佳成绩">
+											最佳 {bestScore.score} · {bestScore.rank}
+										</span>
+									{/if}
+									<span class="piano__song-tags">
+										{#each song.tags as t (t)}<i class="piano__tag">{t}</i>{/each}
+									</span>
+								</span>
 							</span>
 						</button>
 					</li>
 				{/each}
+				{#if filteredSongs.length === 0}
+					<li class="piano__songs-empty">没有匹配的曲子：换个词，或者点「全部」</li>
+				{/if}
 			</ul>
+			<p class="piano__hint">
+				↑ ↓ 选曲 · 回车播放 · Esc 关闭；播放中依然可以自己弹，两者会叠在一起
+			</p>
 		</section>
 	{/if}
 
@@ -3580,27 +3722,62 @@ function jumpToOverview(event: MouseEvent): void {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 10px;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
+	}
+
+	.piano__library-tools {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+	}
+
+	.piano__search {
+		width: clamp(150px, 22vw, 240px);
+		padding: 6px 12px;
+		border: 1px solid rgba(255, 255, 255, 0.14);
+		border-radius: 9999px;
+		background: rgba(0, 0, 0, 0.28);
+		color: rgba(255, 255, 255, 0.9);
+		font-size: 12px;
+	}
+
+	.piano__search::placeholder {
+		color: rgba(255, 255, 255, 0.34);
+	}
+
+	.piano__search:focus {
+		outline: none;
+		border-color: var(--piano-accent);
 	}
 
 	.piano__songs {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
 		gap: 8px;
-		max-height: 24vh;
+		max-height: 30vh;
 		margin: 0;
 		padding: 0;
 		overflow-y: auto;
 		list-style: none;
 	}
 
+	/* 没有匹配结果时占满一行，别让网格塌成一条线 */
+	.piano__songs-empty {
+		grid-column: 1 / -1;
+		padding: 18px 4px;
+		font-size: 12px;
+		text-align: center;
+		color: rgba(255, 255, 255, 0.45);
+	}
+
 	.piano__song {
 		display: flex;
-		flex-direction: column;
-		gap: 4px;
+		gap: 10px;
+		align-items: center;
 		width: 100%;
-		padding: 10px 12px;
+		padding: 8px 10px;
 		border: 1px solid rgba(255, 255, 255, 0.1);
 		border-radius: 12px;
 		background: rgba(255, 255, 255, 0.04);
@@ -3611,6 +3788,79 @@ function jumpToOverview(event: MouseEvent): void {
 			border-color 0.2s ease,
 			background-color 0.2s ease,
 			transform 0.2s ease;
+	}
+
+	/* 键盘选中的那一张：跟 hover 分开（不跟着鼠标跑） */
+	.piano__song.is-cursor {
+		border-color: rgba(245, 214, 173, 0.65);
+		background: rgba(245, 214, 173, 0.1);
+	}
+
+	/* 旋律轮廓：一条缩略折线，看得出起伏就够 */
+	.piano__song-roll {
+		flex: 0 0 62px;
+		height: 38px;
+		padding: 3px;
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 8px;
+		background: rgba(0, 0, 0, 0.3);
+	}
+
+	.piano__song-roll svg {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	.piano__song-roll polyline {
+		fill: none;
+		stroke: var(--piano-accent);
+		stroke-width: 2.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		/* 折线被非等比拉伸，用它把线宽固定住 */
+		vector-effect: non-scaling-stroke;
+	}
+
+	.piano__song-body {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		gap: 3px;
+		min-width: 0;
+	}
+
+	.piano__song-foot {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		align-items: center;
+	}
+
+	/* 难度：三段小条，比三颗星更省地方、也更好扫 */
+	.piano__song-diff {
+		display: inline-flex;
+		gap: 2px;
+		align-items: center;
+	}
+
+	.piano__song-diff i {
+		width: 10px;
+		height: 3px;
+		border-radius: 9999px;
+		background: rgba(255, 255, 255, 0.18);
+	}
+
+	.piano__song-diff i.is-on {
+		background: var(--piano-accent);
+	}
+
+	.piano__song-best {
+		padding: 1px 6px;
+		border: 1px dashed rgba(232, 167, 101, 0.4);
+		border-radius: 9999px;
+		font-size: 10px;
+		color: rgba(245, 214, 173, 0.9);
 	}
 
 	.piano__song:hover {
@@ -5228,12 +5478,7 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	/* ── 曲库难度星 ── */
-	.piano__stars {
-		font-size: 10px;
-		font-style: normal;
-		letter-spacing: 0.06em;
-		color: rgba(240, 196, 143, 0.85);
-	}
+	/* 难度星文本只在筛选按钮里用，卡片上换成了三段小条（见 .piano__song-diff） */
 
 	/* ── 漏掉的音：在琴键上闪一下红圈 ── */
 	.piano__key.is-miss::before {
