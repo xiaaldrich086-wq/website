@@ -75,7 +75,7 @@ export type ChartNote = {
 	midi: number;
 	/** 应发声时刻（秒，相对曲子起点） */
 	time: number;
-	/** 持续（秒），目前只用于显示 */
+	/** 持续（秒）；达到 HOLD_MIN 的音要按住才算完成，见 isHold / holdVerdict */
 	dur: number;
 	state: "pending" | "hit" | "missed";
 	grade?: Grade;

@@ -1089,6 +1089,13 @@ function toggleSong(song: PianoSong): void {
 		else resumeTrack();
 		return;
 	}
+	// 判定进行中换歌：等于用新曲子重新开一局。
+	// 否则谱面（chart）与漏音扫描器还指着上一首，之后的判定与分数全是错的。
+	if (judging) {
+		track = songTrack(song);
+		startGame(gameMode);
+		return;
+	}
 	pausedBeat = 0;
 	clearLoop();
 	playTrack(songTrack(song), -leadBeats());
@@ -1230,11 +1237,26 @@ function spawnTrace(midi: number, grade: Grade): void {
 	}, 520);
 }
 
-/** 结算里的分数从 0 滚到目标值（约 0.7 秒），给结果一个"揭晓"的过程 */
+/** 结算分数滚动的令牌：自增一次就让上一轮循环失效 */
+let scoreRollToken = 0;
+
+/** 停掉正在滚的分数并归零（退出、重开时调用） */
+function stopScoreRoll(): void {
+	scoreRollToken += 1;
+	scoreShown = 0;
+}
+
+/**
+ * 结算里的分数从 0 滚到目标值（约 0.7 秒），给结果一个"揭晓"的过程。
+ * 用令牌而不是取消 rAF：滚动途中退出或重开时，旧循环必须自己停下 ——
+ * 否则它会继续往 scoreShown 里写上一局的数字。
+ */
 function countUpTo(target: number): void {
+	const token = ++scoreRollToken;
 	scoreShown = 0;
 	const start = performance.now();
 	const step = (now: number): void => {
+		if (token !== scoreRollToken) return;
 		const p = Math.min(1, (now - start) / 700);
 		scoreShown = Math.round(target * (1 - (1 - p) ** 3));
 		if (p < 1) requestAnimationFrame(step);
@@ -1309,7 +1331,7 @@ function startGame(mode: GameMode): void {
 	comboMilestone = null;
 	missKey = null;
 	traces = [];
-	scoreShown = 0;
+	stopScoreRoll();
 	holds.clear();
 	holdingKeys = [];
 	clearLoop();
@@ -1352,7 +1374,7 @@ function exitGame(): void {
 	comboMilestone = null;
 	missKey = null;
 	traces = [];
-	scoreShown = 0;
+	stopScoreRoll();
 	holds.clear();
 	holdingKeys = [];
 	stopPlayback();
@@ -1753,6 +1775,8 @@ const comingKeys = $derived.by(() => {
 	const now = performance.now();
 	const set = new Set<number>();
 	for (const r of rain) {
+		// 只点亮"这一层按得到"的条：按不到的音（is-blank）重描一圈只是噪音
+		if (!r.label) continue;
 		const left = r.landAt - now;
 		if (left < 900 && left > -60) set.add(r.midi);
 	}
