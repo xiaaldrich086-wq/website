@@ -253,7 +253,17 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="generator" content={Astro.generator} />
-    <meta name="theme-color" content={`hsl(${siteConfig.themeColor.hue} 90% 60%)`} />
+    <!-- 浏览器 UI 跟随页面底色（冷暖交界），而不是高饱和主色；用 media 区分明暗 -->
+    <meta
+      name="theme-color"
+      content={`hsl(${siteConfig.themeColor.hue} 30% 97%)`}
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content={`hsl(${siteConfig.themeColor.hue} 15% 15%)`}
+      media="(prefers-color-scheme: dark)"
+    />
     {
       favicons.map((favicon) => (
         <link
@@ -397,9 +407,10 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
         isDark ? darkTheme : lightTheme
       );
 
-      // Load the hue from local storage
+      // 冷色基底色相：--hue 是兼容别名，--hue-cool 是新配色里真正的来源，两个都写
       const hue = localStorage.getItem("hue") || configHue;
       document.documentElement.style.setProperty("--hue", hue);
+      document.documentElement.style.setProperty("--hue-cool", hue);
 
       // 设置卡片透明度（全屏透明模式下使用），优先使用用户自定义值
       const storedCardOpacity = localStorage.getItem("overlayCardOpacity");

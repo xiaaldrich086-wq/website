@@ -227,11 +227,12 @@ export async function GET({
 		iconPath = (pngFavicon ?? siteConfig.favicon[0]).src;
 	}
 
+	// OG 图沿用站点的冷暖交界：冷色打底、低饱和，标题留冷白而非高饱和亮色
 	const hue = siteConfig.themeColor.hue;
-	const primaryColor = `hsl(${hue}, 90%, 65%)`;
+	const primaryColor = `hsl(${hue}, 45%, 74%)`;
 	const textColor = "hsl(0, 0%, 95%)";
-	const subtleTextColor = `hsl(${hue}, 10%, 75%)`;
-	const backgroundColor = `hsl(${hue}, 15%, 12%)`;
+	const subtleTextColor = `hsl(${hue}, 12%, 72%)`;
+	const backgroundColor = `hsl(${hue}, 18%, 13%)`;
 
 	const pubDate = post.data.published.toLocaleDateString("en-US", {
 		year: "numeric",

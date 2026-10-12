@@ -117,13 +117,15 @@
 }
 
 .toc-item.visible .toc-label {
-	color: color-mix(in oklab, var(--content-meta) 58%, var(--primary));
+	/* 读到哪，灯亮到哪：可见项的标签走暖色（--toc-item-active），
+	   与冷色的结构文字形成冷暖交界，也是页面上唯一的阅读位置指示 */
+	color: var(--toc-item-active);
 	opacity: 1;
 }
 
 .toc-item.visible .toc-badge-dot,
 .toc-item.visible .toc-badge-dot-sm {
-	background: var(--primary);
+	background: var(--accent);
 }
 
 /* 活动指示器基础样式 */

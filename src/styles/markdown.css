@@ -49,6 +49,8 @@
     &:hover,
     &:active {
       @apply decoration-transparent;
+      /* 悬停时主色加深一档（--primary-strong），与暖色下划线形成冷暖对照 */
+      color: var(--primary-strong);
       background: var(--btn-plain-bg-hover);
       border-bottom: 1px dashed var(--link-hover);
       text-decoration: none;
@@ -112,7 +114,8 @@
     font-weight: inherit;
 
     &:before {
-      @apply content-[''] absolute -left-1 block transition bg-(--btn-regular-bg) h-full w-1 rounded-full;
+      /* 引用块的竖条走暖色（--accent）：正文是冷的，这里像桌角那盏灯 */
+      @apply content-[''] absolute -left-1 block transition bg-(--accent) h-full w-1 rounded-full;
     }
 
     /* Remove the double quotes from default styles */

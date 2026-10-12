@@ -55,6 +55,20 @@ html {
     scroll-behavior: smooth;
 }
 
+/* 冷暖交界：整个视口铺一层「冷空 → 暖灯」的固定渐变，内容浮在它上面。
+   用 fixed 伪元素而不是 background-attachment: fixed —— 后者在 iOS Safari 上不可靠。
+   页面底色的不透明色仍由 .bg-(--page-bg) 提供，卡片浮在渐变之上，留白处才透出冷暖。 */
+body::before {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    background: var(--page-gradient);
+    content: "";
+    pointer-events: none;
+}
+
+/* 减少动效偏好下不需要特殊处理：这层是静态的，不参与动画 */
+
 /* 全站键盘焦点基线；组件可以在更高的层中覆盖间距或形态。 */
 @layer components {
     :where(

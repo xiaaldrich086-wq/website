@@ -87,7 +87,10 @@ export function setHue(hue: number): void {
 	if (!r) {
 		return;
 	}
+	// 同时写两个：--hue 是兼容别名，--hue-cool 是新配色里真正的冷色基底。
+	// 只写一个的话，另一处令牌的来源就跟用户的色相选择脱节了。
 	r.style.setProperty("--hue", String(hue));
+	r.style.setProperty("--hue-cool", String(hue));
 }
 
 export function applyThemeToDocument(theme: LIGHT_DARK_MODE): void {

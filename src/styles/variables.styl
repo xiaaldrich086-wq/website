@@ -4,49 +4,73 @@
   --content-delay: 150ms
 
 /* ===== 主题相关变量 ===== */
+/* 冷暖交界：冷色相（静谧蓝紫）负责结构与背景，暖色相（暖灯橙）只做强调与情绪点。
+   两者大约 7:3 —— 暖色永远只是点缀，这是这套配色的纪律，别让它铺开。
+   设置面板的色相选择器改的是「冷色相」（--hue-cool），暖色点缀始终留在暖灯那一侧；
+   --hue 仍是冷色相的别名，老令牌全部派生自它。 */
 :root
-  --primary: oklch(0.70 0.14 var(--hue))
-  --page-bg: oklch(0.95 0.01 var(--hue))
-  --card-bg: white
-  --card-bg-transparent: unquote("rgb(255 255 255 / var(--card-transparent-opacity, 0.6))")
+  --hue-cool: 250
+  --hue-warm: 40
+  --hue: var(--hue-cool)
+
+  /* 暖色点缀：只落在选中、TOC 当前项、链接下划线这类「情绪点」上。
+     注意：stylus 会把 oklch() 里的 "/ alpha" 当成除法报错，必须用 unquote 包住 */
+  --accent: oklch(0.66 0.13 var(--hue-warm))
+  --accent-strong: oklch(0.58 0.14 var(--hue-warm))
+  --accent-soft: unquote("oklch(0.66 0.13 var(--hue-warm) / 0.16)")
+  --accent-line: unquote("oklch(0.66 0.13 var(--hue-warm) / 0.42)")
+
+  /* 冷暖渐变：起点是冷掉的天空，终点是还没熄的暖灯 */
+  --gradient-cool: oklch(0.94 0.02 var(--hue-cool))
+  --gradient-warm: oklch(0.96 0.02 var(--hue-warm))
+  --page-gradient: linear-gradient(180deg, var(--gradient-cool) 0%, var(--page-bg) 46%, var(--gradient-warm) 100%)
+
+  --primary: oklch(0.62 0.1 var(--hue))
+  --primary-strong: oklch(0.56 0.12 var(--hue))
+  --page-bg: oklch(0.97 0.008 var(--hue-cool))
+  --card-bg: oklch(0.99 0.005 var(--hue-cool))
+  --card-bg-transparent: unquote("rgb(252 253 255 / var(--card-transparent-opacity, 0.6))")
   
-  --btn-content: oklch(0.55 0.12 var(--hue))
-  --btn-regular-bg: oklch(0.95 0.025 var(--hue))
-  --btn-regular-bg-hover: oklch(0.9 0.05 var(--hue))
-  --btn-regular-bg-active: oklch(0.85 0.08 var(--hue))
+  --btn-content: oklch(0.48 0.11 var(--hue))
+  --btn-regular-bg: oklch(0.95 0.02 var(--hue))
+  --btn-regular-bg-hover: oklch(0.91 0.04 var(--hue))
+  --btn-regular-bg-active: oklch(0.87 0.06 var(--hue))
   
-  --btn-plain-bg-hover: oklch(0.95 0.025 var(--hue))
-  --btn-plain-bg-active: oklch(0.98 0.01 var(--hue))
+  --btn-plain-bg-hover: oklch(0.95 0.02 var(--hue))
+  --btn-plain-bg-active: oklch(0.98 0.008 var(--hue))
   
-  --btn-card-bg-hover: oklch(0.98 0.005 var(--hue))
-  --btn-card-bg-active: oklch(0.9 0.03 var(--hue))
+  --btn-card-bg-hover: oklch(0.985 0.005 var(--hue))
+  --btn-card-bg-active: oklch(0.92 0.025 var(--hue))
   
   --enter-btn-bg: var(--btn-regular-bg)
   --enter-btn-bg-hover: var(--btn-regular-bg-hover)
   --enter-btn-bg-active: var(--btn-regular-bg-active)
   
-  --deep-text: oklch(0.25 0.02 var(--hue))
-  --title-active: oklch(0.6 0.1 var(--hue))
+  --deep-text: oklch(0.30 0.02 var(--hue-cool))
+  --title-active: oklch(0.56 0.1 var(--hue))
   
-  --line-divider: rgba(0, 0, 0, 0.08)
-  --line-color: rgba(0, 0, 0, 0.1)
-  --meta-divider: rgba(0, 0, 0, 0.2)
-  --content-meta: rgba(0, 0, 0, 0.7)
+  /* 分隔线不再用中性黑：低饱和冷灰偏蓝，和底色是同一族 */
+  --line-divider: oklch(0.90 0.01 var(--hue-cool))
+  --line-color: oklch(0.88 0.012 var(--hue-cool))
+  --meta-divider: oklch(0.82 0.014 var(--hue-cool))
+  --content-meta: oklch(0.5 0.015 var(--hue-cool))
   
   --inline-code-bg: var(--btn-regular-bg)
   --inline-code-color: var(--btn-content)
-  --muted: oklch(0.93 0.015 var(--hue))
-  --selection-bg: oklch(0.90 0.05 var(--hue))
-  --codeblock-bg: oklch(0.17 0.015 var(--hue))
-  --codeblock-topbar-bg: oklch(0.3 0.02 var(--hue))
+  --muted: oklch(0.94 0.012 var(--hue-cool))
+  /* 选中文字：暖色唯一铺开的地方，就是要让它像灯。
+     比 --accent-soft 更实一点（0.30）—— 0.16 太淡，选中几乎看不见 */
+  --selection-bg: unquote("oklch(0.66 0.13 var(--hue-warm) / 0.30)")
+  --codeblock-bg: oklch(0.17 0.015 var(--hue-cool))
+  --codeblock-topbar-bg: oklch(0.3 0.02 var(--hue-cool))
   
-  --license-block-bg: rgba(0, 0, 0, 0.03)
+  --license-block-bg: oklch(0.95 0.012 var(--hue-cool))
   
-  --link-underline: oklch(0.93 0.04 var(--hue))
-  --link-hover: oklch(0.95 0.025 var(--hue))
-  --link-active: oklch(0.90 0.05 var(--hue))
+  --link-underline: var(--accent-line)
+  --link-hover: oklch(0.95 0.02 var(--hue))
+  --link-active: oklch(0.91 0.035 var(--hue))
   
-  --float-panel-bg: white
+  --float-panel-bg: oklch(0.99 0.005 var(--hue-cool))
   
   --scrollbar-bg-light: rgba(0, 0, 0, 0.4)
   --scrollbar-bg-hover-light: rgba(0, 0, 0, 0.5)
@@ -63,19 +87,20 @@
   --display-light-icon: 1
   --display-dark-icon: 0
   
-  --admonitions-color-tip: oklch(0.7 0.14 180)
-  --admonitions-color-note: oklch(0.7 0.14 250)
-  --admonitions-color-important: oklch(0.7 0.14 310)
-  --admonitions-color-warning: oklch(0.7 0.14 60)
-  --admonitions-color-caution: oklch(0.6 0.2 25)
+  --admonitions-color-tip: oklch(0.62 0.1 180)
+  --admonitions-color-note: oklch(0.62 0.1 250)
+  --admonitions-color-important: oklch(0.62 0.1 310)
+  --admonitions-color-warning: oklch(0.62 0.11 60)
+  --admonitions-color-caution: oklch(0.56 0.15 25)
   
-  /* TOC相关变量 */
-  --toc-badge-bg: oklch(0.9 0.045 var(--hue))
-  --toc-btn-hover: oklch(0.92 0.05 var(--hue))
-  --toc-btn-active: oklch(0.90 0.06 var(--hue))
-  --toc-indicator-bg: oklch(0.92 0.015 var(--hue))
+  /* TOC相关变量 —— 「读到哪了」是阅读时的情绪点，交给暖色 */
+  --toc-badge-bg: oklch(0.9 0.04 var(--hue))
+  --toc-btn-hover: oklch(0.93 0.03 var(--hue))
+  --toc-btn-active: oklch(0.9 0.045 var(--hue))
+  --toc-indicator-bg: var(--accent-soft)
   --toc-width: calc((100vw - var(--page-width)) / 2 - 1rem)
-  --toc-item-active: oklch(0.70 0.13 var(--hue))
+  /* 当前小节：明色下要压深一档才够读（0.58 时对比度只有 4.0:1） */
+  --toc-item-active: oklch(0.54 0.12 var(--hue-warm))
 
   /* Live2D 消息框变量 */
   --l2d-msg-bg: oklch(0.7 0.14 var(--hue))
@@ -87,45 +112,58 @@
 :root:not(.dark) body.card-follow-theme-hue
   --card-bg: oklch(1 0.01 var(--hue))
 
-/* 暗色主题变量 */
+/* 暗色主题变量 —— 暮色：冷夜打底，暖灯只在情绪点上亮起来 */
 :root.dark
-  --primary: oklch(0.75 0.14 var(--hue))
-  --page-bg: oklch(0.16 0.014 var(--hue))
-  --card-bg: oklch(0.23 0.015 var(--hue))
-  --card-bg-transparent: unquote("rgb(23 23 23 / var(--card-transparent-opacity, 0.6))")
+  --accent: oklch(0.76 0.12 var(--hue-warm))
+  --accent-strong: oklch(0.84 0.11 var(--hue-warm))
+  --accent-soft: unquote("oklch(0.76 0.12 var(--hue-warm) / 0.18)")
+  --accent-line: unquote("oklch(0.76 0.12 var(--hue-warm) / 0.45)")
+  --gradient-cool: oklch(0.14 0.02 var(--hue-cool))
+  --gradient-warm: oklch(0.20 0.02 var(--hue-warm))
+  --page-gradient: linear-gradient(180deg, var(--gradient-cool) 0%, var(--page-bg) 46%, var(--gradient-warm) 100%)
+
+  --primary: oklch(0.72 0.1 var(--hue))
+  --primary-strong: oklch(0.78 0.11 var(--hue))
+  --page-bg: oklch(0.17 0.015 var(--hue-cool))
+  --card-bg: oklch(0.21 0.02 var(--hue-cool))
+  --card-bg-transparent: unquote("rgb(20 23 33 / var(--card-transparent-opacity, 0.6))")
 
   /* 导航栏玻璃高光与发丝线（暗色） */
   --navbar-glass-highlight: rgba(255, 255, 255, 0.06)
   --navbar-glass-hairline: rgba(255, 255, 255, 0.10)
 
-  --btn-content: oklch(0.75 0.1 var(--hue))
-  --btn-regular-bg: oklch(0.33 0.035 var(--hue))
-  --btn-regular-bg-hover: oklch(0.38 0.04 var(--hue))
-  --btn-regular-bg-active: oklch(0.43 0.045 var(--hue))
+  /* 暗色下深色文字变量必须重定义：不定义就会沿用明色块的近黑色，标题会看不见 */
+  --deep-text: oklch(0.90 0.015 var(--hue-cool))
+
+  --btn-content: oklch(0.78 0.09 var(--hue))
+  --btn-regular-bg: oklch(0.32 0.03 var(--hue))
+  --btn-regular-bg-hover: oklch(0.37 0.035 var(--hue))
+  --btn-regular-bg-active: oklch(0.42 0.04 var(--hue))
   
-  --btn-plain-bg-hover: oklch(0.30 0.035 var(--hue))
-  --btn-plain-bg-active: oklch(0.27 0.025 var(--hue))
+  --btn-plain-bg-hover: oklch(0.29 0.03 var(--hue))
+  --btn-plain-bg-active: oklch(0.26 0.02 var(--hue))
   
-  --btn-card-bg-hover: oklch(0.3 0.03 var(--hue))
-  --btn-card-bg-active: oklch(0.35 0.035 var(--hue))
+  --btn-card-bg-hover: oklch(0.29 0.025 var(--hue))
+  --btn-card-bg-active: oklch(0.34 0.03 var(--hue))
   
-  --line-divider: rgba(255, 255, 255, 0.08)
-  --line-color: rgba(255, 255, 255, 0.1)
-  --meta-divider: rgba(255, 255, 255, 0.2)
-  --content-meta: rgba(255, 255, 255, 0.6)
+  --line-divider: unquote("oklch(0.30 0.015 var(--hue-cool) / 0.85)")
+  --line-color: oklch(0.32 0.015 var(--hue-cool))
+  --meta-divider: oklch(0.38 0.015 var(--hue-cool))
+  --content-meta: oklch(0.70 0.015 var(--hue-cool))
   
-  --muted: oklch(0.25 0.015 var(--hue))
-  --selection-bg: oklch(0.40 0.08 var(--hue))
-  --codeblock-bg: oklch(0.17 0.015 var(--hue))
-  --codeblock-topbar-bg: oklch(0.12 0.015 var(--hue))
+  --muted: oklch(0.25 0.015 var(--hue-cool))
+  /* 暗色下选中不用太实：暖色在暗底上的感知本来就强 */
+  --selection-bg: unquote("oklch(0.76 0.12 var(--hue-warm) / 0.26)")
+  --codeblock-bg: oklch(0.17 0.015 var(--hue-cool))
+  --codeblock-topbar-bg: oklch(0.12 0.015 var(--hue-cool))
   
   --license-block-bg: var(--codeblock-bg)
   
-  --link-underline: oklch(0.40 0.08 var(--hue))
-  --link-hover: oklch(0.40 0.08 var(--hue))
-  --link-active: oklch(0.35 0.07 var(--hue))
+  --link-underline: var(--accent-line)
+  --link-hover: oklch(0.38 0.06 var(--hue))
+  --link-active: oklch(0.33 0.05 var(--hue))
   
-  --float-panel-bg: oklch(0.19 0.015 var(--hue))
+  --float-panel-bg: oklch(0.21 0.02 var(--hue-cool))
   
   --scrollbar-bg: var(--scrollbar-bg-dark)
   --scrollbar-bg-hover: var(--scrollbar-bg-hover-dark)
@@ -134,18 +172,18 @@
   --display-light-icon: 0
   --display-dark-icon: 1
   
-  --admonitions-color-tip: oklch(0.75 0.14 180)
-  --admonitions-color-note: oklch(0.75 0.14 250)
-  --admonitions-color-important: oklch(0.75 0.14 310)
-  --admonitions-color-warning: oklch(0.75 0.14 60)
-  --admonitions-color-caution: oklch(0.65 0.2 25)
+  --admonitions-color-tip: oklch(0.75 0.11 180)
+  --admonitions-color-note: oklch(0.75 0.11 250)
+  --admonitions-color-important: oklch(0.75 0.11 310)
+  --admonitions-color-warning: oklch(0.75 0.12 60)
+  --admonitions-color-caution: oklch(0.70 0.16 25)
   
   /* TOC相关变量 - 暗色主题 */
   --toc-badge-bg: var(--btn-regular-bg)
-  --toc-btn-hover: oklch(0.28 0.04 var(--hue))
-  --toc-btn-active: oklch(0.32 0.05 var(--hue))
-  --toc-indicator-bg: oklch(0.28 0.04 var(--hue))
-  --toc-item-active: oklch(0.35 0.07 var(--hue))
+  --toc-btn-hover: oklch(0.28 0.035 var(--hue))
+  --toc-btn-active: oklch(0.32 0.045 var(--hue))
+  --toc-indicator-bg: var(--accent-soft)
+  --toc-item-active: oklch(0.82 0.11 var(--hue-warm))
 
   /* Live2D 消息框变量 - 暗色主题 */
   --l2d-msg-bg: oklch(0.35 0.08 var(--hue))
