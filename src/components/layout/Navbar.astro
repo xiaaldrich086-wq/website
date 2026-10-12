@@ -445,13 +445,17 @@ if (document.readyState === 'loading') {
                     document.dispatchEvent(new CustomEvent('pagefindready'));
                     console.log('Pagefind loaded and initialized successfully, event dispatched.');
                 } catch (error) {
-                    console.error('Failed to load Pagefind:', error);
+                    // 别塞一个"能调用但永远搜不到"的假 pagefind：两个搜索入口都会据此
+                    // 以为索引可用（`window.pagefind` 为真），于是永远走不到文章元数据
+                    // 兜底 —— 表现就是"搜什么都找不到"。只留一个带 __failed 标记的占位，
+                    // 调用方用 utils/search-fallback 的 pagefindReady() 判断。
+                    console.warn('Pagefind 索引不可用，搜索将回落到文章元数据索引：', error);
                     window.pagefind = {
+                        __failed: true,
                         search: () => Promise.resolve({ results: [] }),
                         options: () => Promise.resolve(),
                     };
                     document.dispatchEvent(new CustomEvent('pagefindloaderror'));
-                    console.log('Pagefind load error, event dispatched.');
                 }
             }
 

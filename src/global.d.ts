@@ -16,6 +16,12 @@ declare global {
 		// biome-ignore lint/suspicious/noExplicitAny: External library
 		spinePlayerInstance?: any;
 		pagefind: {
+			/**
+			 * true 表示索引没能加载（Navbar 留的占位对象）。
+			 * 别只看 `window.pagefind` 真假 —— 那样会把"加载失败"当成"索引就绪"，
+			 * 搜索就永远走不到元数据兜底。用 utils/search-fallback 的 pagefindReady()。
+			 */
+			__failed?: boolean;
 			search: (query: string) => Promise<{
 				results: Array<{
 					data: () => Promise<SearchResult>;

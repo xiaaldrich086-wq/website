@@ -6,7 +6,11 @@ import { onMount } from "svelte";
 import Icon from "@/components/common/Icon.svelte";
 import type { SearchResult } from "@/global";
 import { FLOATING_PANEL_CLOSE_EVENT } from "@/utils/floating-panel-utils";
-import { prewarmSearchIndex, searchPostIndex } from "@/utils/search-fallback";
+import {
+	pagefindReady,
+	prewarmSearchIndex,
+	searchPostIndex,
+} from "@/utils/search-fallback";
 import { getSearchUrl } from "@/utils/url-utils";
 
 // --- State ---
@@ -98,7 +102,7 @@ const search = async (keyword: string, isDesktop: boolean): Promise<void> => {
 		try {
 			let searchResults: SearchResult[] = [];
 
-			if (import.meta.env.PROD && window.pagefind) {
+			if (import.meta.env.PROD && pagefindReady()) {
 				const response = await window.pagefind.search(keyword);
 				searchResults = await Promise.all(
 					response.results.map((item) => item.data()),
@@ -141,8 +145,8 @@ onMount(() => {
 		// dev 没有 Pagefind 索引，直接进入可用状态（检索走本地索引兜底）
 		initializePagefind();
 	} else {
-		if (window.pagefind) {
-			// If script already loaded
+		if (pagefindReady()) {
+			// 脚本已就绪
 			initializePagefind();
 		} else {
 			// Listen for the event

@@ -39,6 +39,19 @@ export function prewarmSearchIndex(): void {
 	void loadIndex();
 }
 
+/**
+ * Pagefind 是否真的可用。
+ *
+ * Navbar 的加载器在失败时会留一个带 `__failed` 标记的占位对象，
+ * 若只判断 `window.pagefind` 的真假，会把"加载失败"当成"索引就绪"，
+ * 于是两个搜索入口都走不到下面的元数据兜底 —— 搜什么都找不到。
+ */
+export function pagefindReady(): boolean {
+	const pf = (window as unknown as { pagefind?: { __failed?: boolean } })
+		.pagefind;
+	return Boolean(pf && !pf.__failed);
+}
+
 function escapeHtml(text: string): string {
 	return text
 		.replace(/&/g, "&amp;")
@@ -115,7 +128,8 @@ export async function searchPostIndex(
 	}
 
 	scored.sort(
-		(a, b) => b.score - a.score || (b.post.published || 0) - (a.post.published || 0),
+		(a, b) =>
+			b.score - a.score || (b.post.published || 0) - (a.post.published || 0),
 	);
 
 	return scored.slice(0, limit).map(({ post }) => ({

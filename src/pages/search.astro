@@ -30,10 +30,12 @@ const description = "";
                     "excerptLength": 20
                 });
                 window.pagefind = pagefind;
-                window.dispatchEvent(new Event('pagefindready'));
+                // 事件派发在 document 上：与 Navbar 的加载器保持一致，
+                // 监听方（Search.svelte / AdvancedSearch.svelte）都挂在 document
+                document.dispatchEvent(new CustomEvent('pagefindready'));
             } catch (error) {
                 console.warn("Pagefind script not found or failed to load.");
-                window.dispatchEvent(new Event('pagefindloaderror'));
+                document.dispatchEvent(new CustomEvent('pagefindloaderror'));
             }
         }
         loadPagefind();

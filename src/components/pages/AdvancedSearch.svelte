@@ -4,7 +4,11 @@ import { i18n } from "@i18n/translation";
 import { onMount } from "svelte";
 import Icon from "@/components/common/Icon.svelte";
 import type { SearchResult } from "@/global";
-import { prewarmSearchIndex, searchPostIndex } from "@/utils/search-fallback";
+import {
+	pagefindReady,
+	prewarmSearchIndex,
+	searchPostIndex,
+} from "@/utils/search-fallback";
 
 // --- Props ---
 export let title = i18n(I18nKey.search);
@@ -36,7 +40,7 @@ const search = async () => {
 	isSearching = true;
 
 	try {
-		if (import.meta.env.PROD && window.pagefind) {
+		if (import.meta.env.PROD && pagefindReady()) {
 			const response = await window.pagefind.search(keyword);
 			const rawResults = await Promise.all(
 				response.results.map((item) => item.data()),
@@ -57,6 +61,7 @@ const search = async () => {
 // --- Initialization onMount ---
 onMount(() => {
 	const initialize = async () => {
+		if (initialized) return;
 		initialized = true;
 
 		// 从 URL 获取初始关键词
@@ -71,20 +76,36 @@ onMount(() => {
 		}
 	};
 
-	// 开发环境直接初始化
+	// 开发环境没有 Pagefind 索引，直接用元数据兜底
 	if (import.meta.env.DEV) {
 		initialize();
-	} else {
-		// 生产环境等待 Pagefind 加载
-		window.__loadPagefind?.();
-		if (window.pagefind) {
-			initialize();
-		} else {
-			document.addEventListener("pagefindready", initialize, {
-				once: true,
-			});
-		}
+		return;
 	}
+
+	// 生产环境等 Pagefind —— 但"就绪"与"失败"都必须能进入可用状态：
+	// 失败时检索会自动回落到文章元数据索引（见 utils/search-fallback.ts）。
+	// 只等 pagefindready 的话，索引缺失/被拦时这个页面会永远停在"未初始化"，
+	// 输入什么都不搜 —— 表现就是"搜索没反应"。
+	window.__loadPagefind?.();
+	if (pagefindReady()) {
+		initialize();
+		return;
+	}
+
+	document.addEventListener("pagefindready", initialize, { once: true });
+	document.addEventListener("pagefindloaderror", initialize, { once: true });
+	// 再兜一道：脚本被拦、事件都没来时，2.5 秒后照常可用
+	const timer = window.setTimeout(() => {
+		document.removeEventListener("pagefindready", initialize);
+		document.removeEventListener("pagefindloaderror", initialize);
+		initialize();
+	}, 2500);
+
+	return () => {
+		window.clearTimeout(timer);
+		document.removeEventListener("pagefindready", initialize);
+		document.removeEventListener("pagefindloaderror", initialize);
+	};
 });
 
 let debounceTimer: NodeJS.Timeout;
