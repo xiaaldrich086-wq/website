@@ -1,7 +1,5 @@
 {
   "src:assets/images/avatar.avif": "dcd8d5d1cecabea9a9",
-  "public:gallery/firefly-2026/cover.avif": "7588a28a8f989e8d88",
-  "public:gallery/firefly-2026/1.avif": "c8bca9dde6d2babfb5",
   "src:assets/images/MobileWallpaper/m6.avif": "ccd0cbdddddbcccac9",
   "src:assets/images/MobileWallpaper/m5.avif": "e1cec9cbb9b7b19a9b",
   "src:assets/images/MobileWallpaper/m4.avif": "c0a59ed4ac9cad8f7f",
@@ -41,5 +39,16 @@
   "src:assets/images/_gen/msea/vertical_phone_wallpaper__Japa_2026-09-16T13-26-19.png": "67617962617c4c4249",
   "src:assets/images/_gen/mclouds/vertical_phone_wallpaper__Japa_2026-09-16T13-26-20.png": "515a796d69829a757e",
   "src:assets/images/_gen/mpath/vertical_phone_wallpaper__Japa_2026-09-16T13-26-15.png": "816b4a86837e5f4835",
-  "src:assets/images/_gen/lamp/Japanese_anime_background_art__2026-09-16T13-26-21.png": "3f30203f3b3b433a31"
+  "src:assets/images/_gen/lamp/Japanese_anime_background_art__2026-09-16T13-26-21.png": "3f30203f3b3b433a31",
+  "src:assets/images/MobileWallpaper/m-window-sunset.avif": "7a5a51926a5e64483a",
+  "src:assets/images/MobileWallpaper/m-sunlit-path.avif": "7e6a4c858583664b35",
+  "src:assets/images/MobileWallpaper/m-sea-sunset.avif": "65617961617d544850",
+  "src:assets/images/MobileWallpaper/m-clouds.avif": "4d5879666782a77b82",
+  "src:assets/images/DesktopWallpaper/sunset-river.webp": "5f4e59775e64524350",
+  "src:assets/images/DesktopWallpaper/store-rain.webp": "2a353e25313d2d312f",
+  "src:assets/images/DesktopWallpaper/riverside-night.webp": "212848282942292f3e",
+  "src:assets/images/DesktopWallpaper/rain-classroom.webp": "1e4140214241253431",
+  "src:assets/images/DesktopWallpaper/golden-classroom.webp": "9c7044644a326d4c2e",
+  "src:assets/images/DesktopWallpaper/dusk-street.webp": "4d3a3a4b3a3c46352c",
+  "src:assets/images/DesktopWallpaper/city-twilight.webp": "21405b264561273141"
 }

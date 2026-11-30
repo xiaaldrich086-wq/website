@@ -1,0 +1,28 @@
+$ astro dev
+[2m20:48:24[22m [34m[@astrojs/node][39m Enabling sessions with filesystem storage
+[2m20:48:24[22m [34m[vite][39m connected.
+[2m20:48:26[22m [34m[types][39m Generated [2m1ms[22m
+[2m20:48:26[22m [34m[vite][39m connected.
+[2m20:48:26[22m [34m[content][39m Syncing content
+[2m20:48:26[22m [34m[content][39m Astro config changed
+[2m20:48:26[22m [34m[content][39m Clearing content store
+[2m20:48:26[22m [34m[content][39m Synced content
+[2m20:48:26[22m [34m[vite][39m Re-optimizing dependencies because lockfile has changed
+[42m[1m astro [22m[49m [32mv7.2.10[39m [2mready in[22m 5912 [2mms[22m
+[2m┃[22m Local    [36mhttp://localhost:4321/[39m
+[2m┃[22m Network  [2muse --host to expose[22m
+[2m20:48:26[22m [32mwatching for file changes...[39m
+[2m20:49:08[22m [34m[200][39m [34mPOST[39m /api/auth/login/ [2m41ms[22m
+[2m20:49:08[22m [34m[200][39m /api/admin/posts/ [2m7ms[22m
+[33m[1m20:49:16[22m [WARN] [astro-icon][39m Failed to load icons from "src/icons": ENOENT: no such file or directory, scandir 'E:\个人博客\Firefly-master\src\icons\'
+[2m20:49:22[22m [34m[200][39m / [2m167ms[22m
+[2m20:49:33[22m [34m[200][39m / [2m9ms[22m
+[2m20:49:46[22m [34m[200][39m [34mPOST[39m /api/auth/login/ [2m32ms[22m
+[2m20:49:46[22m [34m[200][39m [34mPOST[39m /api/admin/posts/ [2m2ms[22m
+[2m20:49:46[22m [34m[glob-loader][39m Reloaded data from [32mtmp-date-check.md[39m
+[2m20:49:46[22m [34m[200][39m /api/admin/posts/tmp-date-check/ [2m3ms[22m
+[2m20:49:46[22m [34m[200][39m [34mPOST[39m /api/admin/posts/ [2m2ms[22m
+[2m20:49:46[22m [34m[glob-loader][39m Reloaded data from [32mtmp-date-check.md[39m
+[2m20:49:46[22m [34m[200][39m /api/admin/posts/tmp-date-check/ [2m2ms[22m
+[2m20:49:46[22m [34m[200][39m [34mDELETE[39m /api/admin/posts/tmp-date-check/ [2m2ms[22m
+[ELIFECYCLE] Command failed with exit code 4294967295.

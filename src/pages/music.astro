@@ -20,3 +20,34 @@ const description =
 		<MusicVisualizer client:only="svelte" />
 	</div>
 </MainGridLayout>
+
+<script is:inline>
+	// 临时诊断脚本：输出关键元素的实际几何信息，定位完成后移除
+	window.addEventListener("load", () => {
+		setTimeout(() => {
+			try {
+				const r = (el) => {
+					if (!el) return "null";
+					const b = el.getBoundingClientRect();
+					const s = getComputedStyle(el);
+					return `${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)} pos=${s.position} z=${s.zIndex} disp=${s.display} vis=${s.visibility} tf=${(s.transform || "").slice(0, 44)}`;
+				};
+				document.title =
+					"DIAG page=" +
+					r(document.querySelector(".music-visualizer-page")) +
+					" || viz=" +
+					r(document.querySelector(".music-visualizer")) +
+					" || canvas=" +
+					r(document.querySelector("canvas")) +
+					" || cp=" +
+					r(document.querySelector("#content-panel")) +
+					" || wp=" +
+					r(document.querySelector("#wallpaper-wrapper")) +
+					" || body=" +
+					document.body.className;
+			} catch (e) {
+				document.title = "DIAG-ERR " + String(e);
+			}
+		}, 3500);
+	});
+</script>

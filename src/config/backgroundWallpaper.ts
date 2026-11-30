@@ -1,8 +1,12 @@
 import type { BackgroundWallpaperConfig } from "@/types/backgroundWallpaper";
+import siteSettings from "./site-settings.json";
 
 export const backgroundWallpaper: BackgroundWallpaperConfig = {
 	// 壁纸模式："banner" 横幅壁纸，"fullscreen" 全屏壁纸，"overlay" 覆盖透明，"none" 纯色背景无壁纸
-	mode: "banner",
+	// 默认值来自 src/config/site-settings.json，可在后台「主题设置」里切换。
+	// 首页首屏使用框架自带的「全屏壁纸」：壁纸固定铺满首屏，内容滚动时覆盖上来。
+	// 配合 fullscreen.layout = "hero"；首屏标题/副标题/入口由 common.homeText 驱动。
+	mode: siteSettings.wallpaperMode as BackgroundWallpaperConfig["mode"],
 	// 是否启用背景视频播放，配置后将在导航栏显示视频播放按钮
 	// 原模板萤火虫视频已移除（外链他人图床），待放入自己的视频后再开启
 	playerEnable: false,
@@ -59,8 +63,16 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 	},
 	// 横幅壁纸和全屏壁纸共享配置
 	common: {
-		// 壁纸遮罩暗度，让横幅文字显示更清晰，0-1之间，值越大越暗
-		dimOpacity: 0.2,
+		// 壁纸遮罩暗度，0-1 之间，值越大越暗。
+		// 保持 0：照片不做任何压暗，细节完整；首屏文字的可读性由下面的 textColor 负责
+		// （按每张壁纸各自的亮暗选近白/近黑纯色，见 src/utils/wallpaper-text-color-utils.ts）
+		dimOpacity: 0,
+		// 手动指定横幅文字色（十六进制，如 "#f1e5da"）。
+		// 不填（推荐）：由 scripts/generate-wallpaper-text-colors.ts 按每张壁纸取色，
+		//   换壁纸就换字色 —— 亮图配近黑字、暗图配近白字，并掺入该图的色相。
+		// 填了：所有壁纸统一用这个颜色，适合壁纸色调本来就统一、或不认同自动选色时兜底。
+		// 改了取色算法或阈值后，跑一次 `pnpm wallpaper-colors` 重新生成色表。
+		// textColor: "#f1e5da",
 		// 多视频播放模式："order" 顺序循环，"random" 随机切换（仅当 playerUrl 为数组时生效）
 		playerMode: "random",
 		// 主页横幅文字
@@ -69,8 +81,8 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 			enable: true,
 			// 主页横幅主标题
 			title: "幻想变现",
-			// 主页横幅主标题字体大小
-			titleSize: "4.5rem",
+			// 主页横幅主标题字体大小（对齐此前首屏的海报级字号）
+			titleSize: "clamp(72px, 12vw, 160px)",
 			// 主页横幅副标题
 			subtitle: [
 				"把幻想，一点一点做成现实",
@@ -98,6 +110,13 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 			// 首页横幅标题下方的链接图标（可选，支持 showName 显示文字）
 			// 图标支持 Iconify 格式：fa7-brands:github、fa7-solid:envelope、mdi:rss 等
 			links: [
+				// 先给出「去哪儿看证据」，再给具体作品，最后才是订阅
+				{
+					name: "看作品",
+					icon: "material-symbols:rocket-launch",
+					url: "/projects/",
+					showName: true,
+				},
 				{
 					name: "音乐可视化",
 					icon: "material-symbols:graphic-eq",
@@ -176,7 +195,8 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 	// 背景透明度(opacity)不适用（全屏壁纸不透明）；导航栏透明模式由 fullscreen.navbar.transparentMode 控制，脱离 banner 的 navbar 配置
 	fullscreen: {
 		// 布局模式："classic" 经典文档流全屏壁纸，"hero" 固定全屏首屏壁纸
-		layout: "classic",
+		// hero：壁纸固定铺满首屏，首页内容推至首屏之下，下滑覆盖壁纸（对齐此前的整屏取景框观感）
+		layout: "hero",
 		// 图片位置
 		position: "center",
 		// 全屏壁纸模式的导航栏配置

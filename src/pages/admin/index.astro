@@ -1,0 +1,22 @@
+---
+import AdminDashboard from "@/components/admin/AdminDashboard.svelte";
+import AdminLayout from "@/layouts/AdminLayout.astro";
+import { ensureBootstrapped } from "@/server/bootstrap";
+import { getCurrentUser } from "@/server/session";
+
+export const prerender = false;
+
+ensureBootstrapped();
+
+const user = getCurrentUser(Astro.cookies);
+if (!user) {
+	return Astro.redirect("/login/?next=/admin/", 302);
+}
+if (user.role !== "admin") {
+	return Astro.redirect("/", 302);
+}
+---
+
+<AdminLayout title="后台">
+	<AdminDashboard client:load user={user} />
+</AdminLayout>

@@ -19,12 +19,18 @@ const homeTextLinksEnable = homeText?.linksEnable !== false;
         <div class="w-4/5 lg:w-3/4 text-center mb-0">
             <div class="flex flex-col">
                 {homeText.title && (
-                    <div class="banner-title font-bold text-white mb-2 lg:mb-4 leading-tight" style={{ '--banner-title-size': homeText.titleSize || "3rem" }}>
-                        {homeText.title}
+                    /* 虚实两态各一层，都放在这个容器里：
+                       实层就是"高对比纯色硬压"那行字，虚层叠在上面做同色光晕。
+                       拆成两个兄弟节点的原因 —— 动画如果写在父级 opacity 上，
+                       虚层会被一起乘淡；分开之后两层各自只动 opacity / transform，全程走合成。
+                       颜色不走 class：由 --banner-text-color 提供，随当前壁纸在运行时改写 */
+                    <div class="banner-title font-bold mb-2 lg:mb-4 leading-tight" style={{ '--banner-title-size': homeText.titleSize || "3rem" }}>
+                        <span class="banner-title-solid">{homeText.title}</span>
+                        <span class="banner-title-ghost" aria-hidden="true">{homeText.title}</span>
                     </div>
                 )}
                 {homeText.subtitle && (
-                    <div id="banner-subtitle" class="banner-subtitle text-white/90 leading-snug" style={{ fontSize: homeText.subtitleSize || "1.5rem" }} data-subtitles={JSON.stringify(homeText.subtitle)}>
+                    <div id="banner-subtitle" class="banner-subtitle leading-snug" style={{ fontSize: homeText.subtitleSize || "1.5rem" }} data-subtitles={JSON.stringify(homeText.subtitle)}>
                         {homeText.typewriter?.enable ? (
                             <TypewriterText
                                 text={homeText.subtitle}
@@ -56,7 +62,7 @@ const homeTextLinksEnable = homeText?.linksEnable !== false;
                                     target={!isMailto && isExternal ? "_blank" : undefined}
                                     rel={!isMailto && isExternal ? "noopener" : undefined}
                                     class={link.showName ? "banner-link banner-link-text" : "banner-link"}
-                                    style="color: #fff"
+                                    style="color: var(--banner-subtext-color, #fff)"
                                     onclick={isMailto ? MAILTO_ONCLICK_SCRIPT : undefined}
                                 >
                                     {/* 内联 fill: currentColor，避免 CSS 加载前 SVG 默认黑色图标闪现 */}

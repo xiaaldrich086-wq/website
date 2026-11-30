@@ -1,0 +1,11 @@
+{
+	"version": 3,
+	"themeColor": {
+		"hue": 250,
+		"defaultMode": "dark"
+	},
+	"wallpaperMode": "fullscreen",
+	"cardBorder": true,
+	"cardFollowTheme": false,
+	"updatedAt": "2026-11-02T14:19:16.298Z"
+}

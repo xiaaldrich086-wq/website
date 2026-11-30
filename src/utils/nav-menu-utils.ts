@@ -12,14 +12,28 @@ export function resolveNavMenuLinks(): NavBarLink[] {
 	}
 
 	function filterLinks(link: NavBarLink): NavBarLink | null {
-		if (!link.children) {
+		// 叶子节点：只看自己的页面开关
+		if (!link.children || link.children.length === 0) {
 			return isPageEnabled(link) ? link : null;
 		}
 
-		const filteredChildren = link.children.filter(isPageEnabled);
+		// 递归过滤：分组内部同样可能有被关掉的页面
+		const filteredChildren = link.children
+			.map(filterLinks)
+			.filter((child): child is NavBarLink => child !== null);
 
 		if (filteredChildren.length === 0) return null;
-		if (filteredChildren.length === 1) return filteredChildren[0];
+
+		// 分组标题不可点击，不能顶替父级升成一级菜单
+		if (link.group) {
+			return { ...link, children: filteredChildren };
+		}
+
+		// 只剩一个子项时把它提上来，省掉无意义的一层
+		if (filteredChildren.length === 1 && !filteredChildren[0].group) {
+			return filteredChildren[0];
+		}
+
 		return { ...link, children: filteredChildren };
 	}
 

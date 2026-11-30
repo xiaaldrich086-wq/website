@@ -1,0 +1,25 @@
+---
+import AuthPanel from "@/components/admin/AuthPanel.svelte";
+import AdminLayout from "@/layouts/AdminLayout.astro";
+import { ensureBootstrapped } from "@/server/bootstrap";
+import { getCurrentUser } from "@/server/session";
+
+export const prerender = false;
+
+ensureBootstrapped();
+
+const user = getCurrentUser(Astro.cookies);
+if (user) {
+	return Astro.redirect(user.role === "admin" ? "/admin/" : "/", 302);
+}
+
+const modeParam = Astro.url.searchParams.get("mode");
+const initialMode = modeParam === "register" ? "register" : "login";
+const next = Astro.url.searchParams.get("next") ?? "/";
+---
+
+<AdminLayout title="登录">
+	<div class="auth-shell">
+		<AuthPanel client:load initialMode={initialMode} next={next} />
+	</div>
+</AdminLayout>

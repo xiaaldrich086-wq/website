@@ -2,6 +2,9 @@
 import type { GetStaticPaths } from "astro";
 import Pagination from "@/components/common/Pagination.astro";
 import PostPage from "@/components/layout/PostPage.astro";
+import DynamicTimeline from "@/components/pages/home/DynamicTimeline.astro";
+import FeaturedPosts from "@/components/pages/home/FeaturedPosts.astro";
+import OngoingProjects from "@/components/pages/home/OngoingProjects.astro";
 import { siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
@@ -27,6 +30,28 @@ const heading =
 ---
 
 <MainGridLayout heading={heading}>
+  {/*
+    首页第一页 = 单栏叙事流，顺序就是叙事顺序：
+    首屏宣言交由框架自带的「全屏壁纸」模式承担（backgroundWallpaper.mode = "fullscreen"
+    + fullscreen.layout = "hero"）：壁纸固定铺满首屏，标题/副标题/入口由 common.homeText 驱动，
+    内容自第二屏起覆盖上来 → 证据（正在变现）→ 过程（精选文章）→ 流水（最新动态）。
+    之后才接全量文章列表，翻页页（/2/ 起）只有列表，保持原有行为。
+    （如需回退到自定义 Hero：恢复 HomeHero.astro 的 import 与 <HomeHero /> 即可）
+  */}
+  {
+    page.currentPage === 1 && (
+      <div class="home-narrative">
+        <OngoingProjects />
+        <FeaturedPosts />
+        <DynamicTimeline />
+      </div>
+    )
+  }
+
+  {page.currentPage === 1 && (
+    <h2 class="all-posts-heading onload-animation">全部文章</h2>
+  )}
+
   <PostPage page={page} />
   {
     page.total > page.size && (
@@ -38,6 +63,34 @@ const heading =
     )
   }
 </MainGridLayout>
+
+<style>
+  /* 首页第一页（叙事流）隐藏分类栏：分类栏会顶在内容流最前面，破坏首屏叙事；
+     分类入口在归档页、分类页仍有（此前由 HomeHero 的样式承担，Hero 撤下后迁移到这里） */
+  :global(#content-column:has(.home-narrative) #category-bar-wrapper) {
+    display: none;
+  }
+
+  /* 叙事流：区块间距交给各组件自己的 --section-gap，这里只管把「全部文章」压下去 */
+  .all-posts-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-family: var(--font-heading);
+    font-size: 1.375rem;
+    font-weight: 600;
+    color: var(--deep-text);
+    margin-bottom: 1.25rem;
+  }
+
+  .all-posts-heading::before {
+    content: "";
+    width: 3px;
+    height: 1.125rem;
+    border-radius: 9999px;
+    background: var(--accent);
+  }
+</style>
 
 <script>
   // 响应式分页处理脚本

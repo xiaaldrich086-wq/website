@@ -1,0 +1,298 @@
+---
+/**
+ * 首页「正在变现」台账
+ *
+ * 把 src/content/projects/ 里的想法摆到首屏：每条记录 = 一个想法 → 现在变成的样子 → 状态。
+ * 数据自动来自项目内容集合（按 order 降序），新增项目时这里会自动跟上，不需要手工维护列表。
+ * 调整文案直接改本文件；不需要这个区块时，删掉 [...page].astro 里的 <OngoingProjects /> 即可。
+ */
+import { Icon } from "astro-icon/components";
+import ManifestProgress from "@/components/common/ManifestProgress.astro";
+import { getSortedProjects } from "@/utils/content-utils";
+import { getProjectProgress, getProjectStatusMeta } from "@/utils/projects-utils";
+import { removeFileExtension, url } from "@/utils/url-utils";
+
+interface Props {
+	/** 最多显示几条想法，默认 3 */
+	limit?: number;
+}
+
+const { limit = 3 } = Astro.props;
+
+const items = (await getSortedProjects())
+	.slice(0, limit)
+	.map((project) => {
+		const status = getProjectStatusMeta(project.data.status ?? "");
+		// 视觉锚点优先取项目自带的入口图标，没有就用状态图标兜底
+		const firstLink = project.data.link?.[0];
+		const icon =
+			firstLink?.icon || status.icon || "material-symbols:rocket-launch";
+		// 首页是「成果橱窗」：有独立入口就直达应用，没有就进项目详情
+		const href =
+			firstLink?.value || url(`/projects/${removeFileExtension(project.id)}/`);
+		return {
+			title: project.data.title,
+			description: project.data.description,
+			status,
+			// 变现进度：来自项目正文的 `- [x]` / `- [ ]` 清单，没有则为 null
+			progress: getProjectProgress(project.body),
+			icon,
+			href,
+			external: /^https?:\/\//.test(href),
+		};
+	});
+---
+
+{
+	items.length > 0 && (
+		<section class="ongoing-projects card-base" aria-labelledby="ongoing-heading">
+			<header class="ongoing-head">
+				<h2 id="ongoing-heading" class="ongoing-heading">
+					<span class="ongoing-dot" aria-hidden="true" />
+					正在变现
+					<span class="ongoing-count">{items.length}</span>
+				</h2>
+				<a class="ongoing-more" href={url("/projects/")}>
+					全部作品
+					<Icon name="material-symbols:chevron-right-rounded" class="text-base" />
+				</a>
+			</header>
+
+			<ul class="ongoing-list">
+				{items.map((item) => (
+					<li>
+						<a
+							class="ongoing-row"
+							href={item.href}
+							target={item.external ? "_blank" : undefined}
+							rel={item.external ? "noopener noreferrer" : undefined}
+						>
+							<span class="ongoing-icon" aria-hidden="true">
+								<Icon name={item.icon} class="text-xl" />
+							</span>
+
+							<span class="ongoing-body">
+								<span class="ongoing-row-title">
+									{item.title}
+									{item.status.label && (
+										<span class={`ongoing-badge ${item.status.className}`}>
+											{item.status.icon && (
+												<Icon name={item.status.icon} class="text-xs" />
+											)}
+											{item.status.label}
+										</span>
+									)}
+								</span>
+								{item.description && (
+									<span class="ongoing-desc">{item.description}</span>
+								)}
+							</span>
+
+							{item.progress && (
+								<ManifestProgress
+									compact
+									percent={item.progress.percent}
+									detail={`${item.progress.done}/${item.progress.total}`}
+								/>
+							)}
+
+							<Icon
+								name="material-symbols:arrow-forward-rounded"
+								class="ongoing-arrow text-lg"
+							/>
+						</a>
+					</li>
+				))}
+			</ul>
+		</section>
+	)
+}
+
+<style>
+	.ongoing-projects {
+		padding: 1rem 1.25rem 0.5rem;
+		margin-bottom: 1rem;
+	}
+
+	.ongoing-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding-bottom: 0.75rem;
+		border-bottom: 1px solid var(--line-divider);
+	}
+
+	.ongoing-heading {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 1.0625rem;
+		font-weight: 650;
+		line-height: 1.4;
+		color: var(--deep-text);
+	}
+
+	/* 暖色呼吸点：区块唯一的情绪点，也是「还在长」的信号 */
+	.ongoing-dot {
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 9999px;
+		background: var(--accent);
+		animation: ongoing-pulse 2.4s var(--ease-standard) infinite;
+	}
+
+	@keyframes ongoing-pulse {
+		0% {
+			box-shadow: 0 0 0 0 var(--accent-soft);
+		}
+		70% {
+			box-shadow: 0 0 0 0.5rem transparent;
+		}
+		100% {
+			box-shadow: 0 0 0 0 transparent;
+		}
+	}
+
+	.ongoing-count {
+		font-size: 0.75rem;
+		font-weight: 500;
+		color: var(--content-meta);
+	}
+
+	.ongoing-more {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.125rem;
+		font-size: 0.8125rem;
+		color: var(--content-meta);
+		transition: color var(--duration-normal) var(--ease-standard);
+	}
+
+	.ongoing-more:hover {
+		color: var(--primary);
+	}
+
+	.ongoing-list {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.ongoing-list > li + li {
+		border-top: 1px solid var(--line-divider);
+	}
+
+	.ongoing-row {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.75rem 0.5rem;
+		border-radius: var(--radius-xl);
+		transition:
+			background-color var(--duration-normal) var(--ease-standard),
+			transform var(--duration-normal) var(--ease-standard);
+	}
+
+	.ongoing-row:hover {
+		background: var(--btn-plain-bg-hover);
+	}
+
+	.ongoing-row:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+
+	.ongoing-icon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 2.5rem;
+		height: 2.5rem;
+		border-radius: var(--radius-xl);
+		background: var(--btn-regular-bg);
+		color: var(--btn-content);
+	}
+
+	.ongoing-body {
+		display: flex;
+		flex-direction: column;
+		gap: 0.125rem;
+		min-width: 0;
+		flex: 1;
+	}
+
+	.ongoing-row-title {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		line-height: 1.5;
+		color: var(--deep-text);
+	}
+
+	.ongoing-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		padding: 0.0625rem 0.5rem;
+		border-radius: 9999px;
+		font-size: 0.6875rem;
+		font-weight: 500;
+		line-height: 1.6;
+	}
+
+	.ongoing-desc {
+		font-size: 0.8125rem;
+		line-height: 1.6;
+		color: var(--content-meta);
+		overflow: hidden;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+
+	.ongoing-arrow {
+		flex: none;
+		color: var(--content-meta);
+		opacity: 0;
+		transform: translateX(-0.25rem);
+		transition:
+			opacity var(--duration-normal) var(--ease-standard),
+			transform var(--duration-normal) var(--ease-standard),
+			color var(--duration-normal) var(--ease-standard);
+	}
+
+	.ongoing-row:hover .ongoing-arrow,
+	.ongoing-row:focus-visible .ongoing-arrow {
+		opacity: 1;
+		transform: translateX(0);
+		color: var(--accent-strong);
+	}
+
+	/* 触屏没有 hover，箭头常显 */
+	@media (hover: none) {
+		.ongoing-arrow {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@media (max-width: 767px) {
+		.ongoing-projects {
+			padding: 0.875rem 1rem 0.25rem;
+		}
+
+		.ongoing-desc {
+			-webkit-line-clamp: 1;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ongoing-dot {
+			animation: none;
+		}
+	}
+</style>

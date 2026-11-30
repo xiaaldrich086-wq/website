@@ -27,31 +27,83 @@ import type { FontDefinition, FontSelectionConfig } from "@/types/fontConfig";
 // 适用于 Astro Font API 的字体配置，支持自动下载、缓存和优化加载
 // 本地开发调试的情况下，修改后需要每次重启开发服务器才能生效
 export const fontsList: FontDefinition[] = [
+	// 本地字体：无需联网。字体文件来自已缓存的 woff2，放在 src/assets/fonts/。
+	// 只保留 300 / 700 两档，覆盖横幅标题的实际用法。
 	{
 		name: "Zen Maru Gothic",
 		cssVariable: "--font-zen-maru-gothic",
-		provider: "fontsource",
-		weights: ["300", "400", "500", "600", "700"],
-		styles: ["normal"],
-		subsets: ["latin", "cyrillic"],
+		provider: "local",
+		options: {
+			variants: [
+				{
+					weight: "300",
+					style: "normal",
+					src: ["./src/assets/fonts/zen-maru-gothic-300.woff2"],
+				},
+				{
+					weight: "700",
+					style: "normal",
+					src: ["./src/assets/fonts/zen-maru-gothic-700.woff2"],
+				},
+			],
+		},
 		fallbacks: ["sans-serif"],
 	},
+	// 全部使用 local provider：Astro 的 npm/fontsource provider 仍会走 jsDelivr，
+	// 断网时会让 dev 和 build 直接失败。字体文件统一放在 src/assets/fonts/。
 	{
 		name: "Inter",
 		cssVariable: "--font-inter",
-		provider: "fontsource",
-		weights: ["300", "400", "500", "600", "700"],
-		styles: ["normal"],
-		subsets: ["latin", "cyrillic"],
+		provider: "local",
+		options: {
+			variants: [
+				{
+					weight: "300",
+					style: "normal",
+					src: ["./src/assets/fonts/inter-300.woff2"],
+				},
+				{
+					weight: "400",
+					style: "normal",
+					src: ["./src/assets/fonts/inter-400.woff2"],
+				},
+				{
+					weight: "500",
+					style: "normal",
+					src: ["./src/assets/fonts/inter-500.woff2"],
+				},
+				{
+					weight: "600",
+					style: "normal",
+					src: ["./src/assets/fonts/inter-600.woff2"],
+				},
+				{
+					weight: "700",
+					style: "normal",
+					src: ["./src/assets/fonts/inter-700.woff2"],
+				},
+			],
+		},
 		fallbacks: ["sans-serif"],
 	},
 	{
 		name: "JetBrains Mono",
 		cssVariable: "--font-jetbrains-mono",
-		provider: "fontsource",
-		weights: ["400", "700"],
-		styles: ["normal"],
-		subsets: ["latin", "cyrillic"],
+		provider: "local",
+		options: {
+			variants: [
+				{
+					weight: "400",
+					style: "normal",
+					src: ["./src/assets/fonts/jetbrains-mono-400.woff2"],
+				},
+				{
+					weight: "700",
+					style: "normal",
+					src: ["./src/assets/fonts/jetbrains-mono-700.woff2"],
+				},
+			],
+		},
 		fallbacks: [
 			"ui-monospace",
 			"SFMono-Regular",
@@ -86,6 +138,7 @@ export const fontsList: FontDefinition[] = [
 // ─── 字体选择与区域覆盖 ─────────────────────────────────────
 export const fontConfig: FontSelectionConfig = {
 	// 是否启用自定义字体功能
+	// 字体来源已改为本地文件 / node_modules，不再需要联网。
 	enable: true,
 	// 当前选择的字体 CSS 变量名（对应上方 fonts 中的 cssVariable）
 	// 使用 "system" 表示系统字体（不加载任何自定义字体）

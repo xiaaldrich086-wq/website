@@ -28,7 +28,7 @@
 
 ## 关于技术
 
-本站由 [Astro](https://astro.build) 驱动，基于 [Firefly](https://github.com/CuteLeaf/Firefly) 主题二次开发，3D 地形由 [Three.js](https://threejs.org) 渲染，声音部分使用 Web Audio API。感谢原作者与 [Fuwari](https://github.com/saicaca/fuwari) 的开源工作。
+本站由 [Astro](https://astro.build) 驱动，3D 地形由 [Three.js](https://threejs.org) 渲染，声音部分使用 Web Audio API。
 
 ---
 

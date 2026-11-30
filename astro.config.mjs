@@ -2,6 +2,7 @@ import { setMaxListeners } from "node:events";
 import cloudflare from "@astrojs/cloudflare";
 import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
+import node from "@astrojs/node";
 import sitemap from "@astrojs/sitemap";
 import svelte from "@astrojs/svelte";
 import { pluginCollapsibleSections } from "@expressive-code/plugin-collapsible-sections";
@@ -59,15 +60,24 @@ if (process.env.NODE_ENV === "development") {
 	setMaxListeners(20);
 }
 
+// 默认使用 Node 适配器：整站仍然是预渲染的静态页面，
+// 只有显式声明 `export const prerender = false` 的路由（登录、后台、评论等）
+// 才会在运行时由 Node 处理。部署到 Cloudflare 时设置 CF_WORKERS=1 切回 Workers。
 const adapter = process.env.CF_WORKERS
 	? cloudflare({
 			prerenderEnvironment: "node",
 		})
-	: undefined;
+	: node({
+			mode: "standalone",
+		});
 
 // https://astro.build/config
 export default defineConfig({
 	site: siteConfig.site_url,
+
+	// 保持静态输出：页面在构建期全部预渲染，
+	// 仅 `prerender = false` 的路由走 Node 适配器。
+	output: "static",
 
 	base: "/",
 	trailingSlash: "always",

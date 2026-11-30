@@ -1,0 +1,402 @@
+{
+  "assets/images/DesktopWallpaper/city-twilight.png": {
+    "title": {
+      "color": "#dde8ee",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#dfe2ec",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/city-twilight.webp": {
+    "title": {
+      "color": "#dde8ee",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#dfe2ec",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/d1.avif": {
+    "title": {
+      "color": "#231a21",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#26181f",
+      "mode": "dark"
+    }
+  },
+  "assets/images/DesktopWallpaper/d2.avif": {
+    "title": {
+      "color": "#2c2011",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#2b1812",
+      "mode": "dark"
+    }
+  },
+  "assets/images/DesktopWallpaper/d3.avif": {
+    "title": {
+      "color": "#111d2c",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#161927",
+      "mode": "dark"
+    }
+  },
+  "assets/images/DesktopWallpaper/d4.avif": {
+    "title": {
+      "color": "#261722",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#2c111b",
+      "mode": "dark"
+    }
+  },
+  "assets/images/DesktopWallpaper/d5.avif": {
+    "title": {
+      "color": "#2a141a",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#2c1117",
+      "mode": "dark"
+    }
+  },
+  "assets/images/DesktopWallpaper/d6.avif": {
+    "title": {
+      "color": "#1a1c24",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#191c24",
+      "mode": "dark"
+    }
+  },
+  "assets/images/DesktopWallpaper/dusk-street.png": {
+    "title": {
+      "color": "#f1e2da",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#f1e4da",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/dusk-street.webp": {
+    "title": {
+      "color": "#f1e2da",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#f1e4da",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/golden-classroom.png": {
+    "title": {
+      "color": "#2c1f11",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#f1e5da",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/golden-classroom.webp": {
+    "title": {
+      "color": "#2c1f11",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#f1e5da",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/rain-classroom.png": {
+    "title": {
+      "color": "#daf1ef",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#deede6",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/rain-classroom.webp": {
+    "title": {
+      "color": "#daf1ef",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#deede6",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/riverside-night.png": {
+    "title": {
+      "color": "#dddbf0",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#dadff1",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/riverside-night.webp": {
+    "title": {
+      "color": "#dddbf0",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#dadff1",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/store-rain.png": {
+    "title": {
+      "color": "#eee8dd",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#eee8dd",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/store-rain.webp": {
+    "title": {
+      "color": "#eee8dd",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#eee8dd",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/sunset-river.png": {
+    "title": {
+      "color": "#2c1412",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#eedde4",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/sunset-river.webp": {
+    "title": {
+      "color": "#2c1412",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#eedde4",
+      "mode": "light"
+    }
+  },
+  "assets/images/DesktopWallpaper/warm-lamp-room.png": {
+    "title": {
+      "color": "#f1e5da",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#f1e6da",
+      "mode": "light"
+    }
+  },
+  "assets/images/MobileWallpaper/Japanese_anime_background_art__2026-09-16T13-23-48.png": {
+    "title": {
+      "color": "#e2e4e9",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#1b1d22",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m-clouds.avif": {
+    "title": {
+      "color": "#1f1a24",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#25181f",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m-clouds.png": {
+    "title": {
+      "color": "#1e1a24",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#25181f",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m-dusk-path.png": {
+    "title": {
+      "color": "#dfecec",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#daebf1",
+      "mode": "light"
+    }
+  },
+  "assets/images/MobileWallpaper/m-rain-window.png": {
+    "title": {
+      "color": "#e7e8e3",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#ede6de",
+      "mode": "light"
+    }
+  },
+  "assets/images/MobileWallpaper/m-sea-stars.png": {
+    "title": {
+      "color": "#dae4f1",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#dae4f1",
+      "mode": "light"
+    }
+  },
+  "assets/images/MobileWallpaper/m-sea-sunset.avif": {
+    "title": {
+      "color": "#2c1511",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#291418",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m-sea-sunset.png": {
+    "title": {
+      "color": "#2c1511",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#291418",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m-sunlit-path.avif": {
+    "title": {
+      "color": "#f1e7da",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#f1e6da",
+      "mode": "light"
+    }
+  },
+  "assets/images/MobileWallpaper/m-sunlit-path.png": {
+    "title": {
+      "color": "#f1e7da",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#f1e6da",
+      "mode": "light"
+    }
+  },
+  "assets/images/MobileWallpaper/m-vending-night.png": {
+    "title": {
+      "color": "#daeff1",
+      "mode": "light"
+    },
+    "sub": {
+      "color": "#daedf1",
+      "mode": "light"
+    }
+  },
+  "assets/images/MobileWallpaper/m-window-sunset.avif": {
+    "title": {
+      "color": "#2c1c11",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#f1e2da",
+      "mode": "light"
+    }
+  },
+  "assets/images/MobileWallpaper/m-window-sunset.png": {
+    "title": {
+      "color": "#2c1c11",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#f1e2da",
+      "mode": "light"
+    }
+  },
+  "assets/images/MobileWallpaper/m1.avif": {
+    "title": {
+      "color": "#1d112c",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#15122b",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m2.avif": {
+    "title": {
+      "color": "#2c1911",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#2c1a11",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m3.avif": {
+    "title": {
+      "color": "#2a131c",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#27161f",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m4.avif": {
+    "title": {
+      "color": "#2c1c11",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#2c1b11",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m5.avif": {
+    "title": {
+      "color": "#2c1811",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#2b1512",
+      "mode": "dark"
+    }
+  },
+  "assets/images/MobileWallpaper/m6.avif": {
+    "title": {
+      "color": "#1b2222",
+      "mode": "dark"
+    },
+    "sub": {
+      "color": "#1d201e",
+      "mode": "dark"
+    }
+  }
+}

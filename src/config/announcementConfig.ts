@@ -5,7 +5,9 @@ export const announcementConfig: AnnouncementConfig = {
 	title: "",
 
 	// 公告内容
-	content: "幻想变现中：3D 音乐地形已就位，键盘钢琴施工中。",
+	// 注意：公告面板当前在 sidebarConfig 中关闭（与右栏「最新动态」重复）。
+	// 若重新开启，请保持这里的措辞与 content/dynamic 的最新进展一致，别出现「施工中 / 已上线」互相打架。
+	content: "幻想变现中：3D 音乐地形已就位，键盘钢琴已上线。",
 
 	// 是否允许用户关闭公告
 	closable: true,

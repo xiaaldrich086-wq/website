@@ -23,6 +23,7 @@ import {
 	profileConfig,
 	siteConfig,
 } from "@/config";
+import siteSettings from "@/config/site-settings.json";
 import {
 	BANNER_HEIGHT,
 	BANNER_HEIGHT_HOME,
@@ -366,8 +367,22 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
         baseUrl: import.meta.env.BASE_URL,
         cardTransparentOpacity: backgroundWallpaper.overlay?.cardOpacity ?? 0.6,
         fullscreenLayout,
+        settingsVersion: siteSettings.version,
       }}
     >
+      // 站点主题版本变化时，丢弃访客本地的旧覆盖值，让后台设置的默认主题真正生效
+      (function syncSiteSettingsVersion() {
+        const storedVersion = localStorage.getItem("siteSettingsVersion");
+        if (String(storedVersion) === String(settingsVersion)) {
+          return;
+        }
+        localStorage.removeItem("hue");
+        localStorage.removeItem("theme");
+        localStorage.removeItem("wallpaperMode");
+        localStorage.removeItem("fullscreenLayout");
+        localStorage.setItem("siteSettingsVersion", String(settingsVersion));
+      })();
+
       // 主题初始化 - 与setting-utils.ts保持一致
       const LIGHT_MODE = "light";
       const DARK_MODE = "dark";

@@ -65,3 +65,17 @@ html[data-category-style="rectangle"] .category-bar .category-pill {
 html[data-category-style="rectangle"] .category-bar .category-pill .pill-count {
   border-radius: 0.375rem;
 }
+
+/* 深夜创作台：分类栏整条做成胶囊，和内部本来就是胶囊的 pill 呼应。
+   padding 收到 8px 12px —— 胶囊太高会显笨。 */
+.category-bar {
+  border-radius: var(--radius-pill);
+  padding: 0.5rem 0.75rem;
+}
+
+/* 手机上分类栏贴边，圆角收一档 */
+@media (max-width: 767px) {
+  .category-bar {
+    border-radius: 1rem;
+  }
+}

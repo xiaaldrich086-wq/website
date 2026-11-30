@@ -24,7 +24,7 @@ category: 随笔
 
 这里首先是为我自己造的：想看到的东西，一帧一帧变成能看见、能听见、能碰到的东西。
 
-站点基于 [Astro](https://astro.build) + [Firefly](https://github.com/CuteLeaf/Firefly) 主题二次开发，3D 部分由 Three.js 渲染。感谢原作者与 [Fuwari](https://github.com/saicaca/fuwari) 的开源工作。
+站点基于 [Astro](https://astro.build) 构建，3D 部分由 Three.js 渲染。
 
 ---
 

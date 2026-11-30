@@ -8,6 +8,7 @@ import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import "@/styles/dynamic.css";
 import { getSortedProjects } from "@/utils/content-utils";
 import {
+	getProjectProgress,
 	getProjectStatusMeta,
 	PROJECT_STATUS_KEYS,
 } from "@/utils/projects-utils";
@@ -32,6 +33,8 @@ const projectMeta = projects.map((p) => ({
 	published: p.data.published,
 	link: p.data.link,
 	status: p.data.status,
+	// 变现进度：从项目正文的进度清单自动统计
+	progress: getProjectProgress(p.body),
 }));
 
 // 筛选：显示全部已知状态（带图标）
@@ -108,6 +111,7 @@ const statusFilters = PROJECT_STATUS_KEYS.map((key) => {
 						published={p.published}
 						link={p.link}
 						status={p.status}
+						progress={p.progress}
 					/>
 				))}
 			</div>

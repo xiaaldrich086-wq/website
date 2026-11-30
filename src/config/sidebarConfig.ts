@@ -11,7 +11,9 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 	// left: 仅显示左侧边栏
 	// right: 仅显示右侧边栏
 	// both: 双侧边栏，1280px以上同时显示左右，769-1279px根据tabletSidebar配置显示其中一侧
-	position: "both",
+	// 深夜创作台改成单侧栏（右侧）：双侧栏会把正文列挤到 430px 左右，
+	// 撑不起 720px 的阅读宽度；单栏时正文列约 780px，正好容下 --prose-max。
+	position: "right",
 
 	// 平板端(769-1279px)显示哪侧侧边栏，仅position为both时生效
 	// left: 平板端显示左侧边栏
@@ -38,17 +40,21 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：用户资料组件
 			type: "profile",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：已移到右栏（站点改成单侧栏布局）
+			enable: false,
 			// 组件位置
 			position: "top",
 			// 是否在文章详情页显示
 			showOnPostPage: true,
+			// 只在文章详情页显示：首页走单栏叙事流，不放侧栏
+			hideOnNonPostPage: true,
 		},
 		{
 			// 组件类型：公告组件
 			type: "announcement",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：与右栏「最新动态」播报同一批进展，首屏同一件事只留一处
+			enable: false,
 			// 组件位置
 			position: "top",
 			// 是否在文章详情页显示
@@ -58,17 +64,21 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：音乐播放器
 			type: "music",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：导航栏已有播放器入口，侧栏再放一个属于重复
+			enable: false,
 			// 组件位置
 			position: "top",
 			// 是否在文章详情页显示
 			showOnPostPage: true,
+			// 只在文章详情页显示
+			hideOnNonPostPage: true,
 		},
 		{
 			// 组件类型：分类组件
 			type: "categories",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：顶部 CategoryBar 已提供同一份分类入口，入口留一处就够
+			enable: false,
 			// 组件位置
 			position: "sticky",
 			// 是否在文章详情页显示
@@ -83,7 +93,8 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：标签组件
 			type: "tags",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：文章卡片底部已带标签，侧栏再列一份属于重复表达
+			enable: false,
 			// 组件位置
 			position: "sticky",
 			// 是否在文章详情页显示
@@ -99,19 +110,35 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 	// 右侧边栏组件配置列表
 	rightComponents: [
 		{
-			// 组件类型：最新动态组件
-			type: "dynamic",
+			// 组件类型：用户资料组件
+			// 从左侧栏移过来：改单侧栏后，作者信息放在正文旁边比放在最左边更贴近阅读动线
+			type: "profile",
 			// 是否启用该组件
 			enable: true,
 			// 组件位置
 			position: "top",
 			// 是否在文章详情页显示
 			showOnPostPage: true,
+			// 只在文章详情页显示（首页是单栏叙事流）
+			hideOnNonPostPage: true,
+		},
+		{
+			// 组件类型：最新动态组件
+			// 关闭原因：文章页已有相关文章、上下篇导航和评论区，再列一遍动态属于重复
+			type: "dynamic",
+			// 是否启用该组件
+			enable: false,
+			// 组件位置
+			position: "top",
+			// 是否在文章详情页显示
+			showOnPostPage: true,
+			// 只在文章详情页显示
+			hideOnNonPostPage: true,
 			// 组件专属配置
 			specificConfig: {
 				dynamic: {
 					// 显示的最新动态数量
-					limit: 2,
+					limit: 3,
 				},
 			},
 		},
@@ -119,7 +146,8 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：站点统计组件
 			type: "stats",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：单栏叙事流里没有它的位置，数字对读者价值也最低
+			enable: false,
 			// 组件位置
 			position: "top",
 			// 是否在文章详情页显示
@@ -129,7 +157,8 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：站点信息组件
 			type: "siteInfo",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：展示构建平台与技术栈信息，对读者没有价值
+			enable: false,
 			// 组件位置
 			position: "top",
 			// 是否在文章详情页显示
@@ -151,8 +180,9 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			showTitle: false,
 			// 组件位置
 			position: "sticky",
-			// 是否在文章详情页显示
-			showOnPostPage: false,
+			// 只在文章详情页显示（首页单栏，不放侧栏）
+			showOnPostPage: true,
+			hideOnNonPostPage: true,
 			// 组件专属配置
 			specificConfig: {
 				calendar: {
@@ -246,7 +276,8 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：公告组件
 			type: "announcement",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：同右栏「最新动态」，移动端不要再重复播报一次
+			enable: false,
 			// 是否在文章详情页显示
 			showOnPostPage: true,
 		},
@@ -295,7 +326,8 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：站点统计组件
 			type: "stats",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：移动端底部只留能读的内容，数字统计对读者价值最低
+			enable: false,
 			// 是否在文章详情页显示
 			showOnPostPage: true,
 		},
@@ -303,7 +335,8 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：站点信息组件
 			type: "siteInfo",
 			// 是否启用该组件
-			enable: true,
+			// 关闭原因：构建平台信息对读者没有价值
+			enable: false,
 			// 是否在文章详情页显示
 			showOnPostPage: true,
 			// 组件专属配置

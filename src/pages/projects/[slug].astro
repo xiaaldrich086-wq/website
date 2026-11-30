@@ -3,6 +3,7 @@ import { render } from "astro:content";
 import Markdown from "@components/common/Markdown.astro";
 import { Icon } from "astro-icon/components";
 import CoverImage from "@/components/common/CoverImage.astro";
+import ManifestProgress from "@/components/common/ManifestProgress.astro";
 import { siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
@@ -10,6 +11,7 @@ import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import { getSortedProjects } from "@/utils/content-utils";
 import { formatDateToYYYYMMDD } from "@/utils/date-utils";
 import {
+	getProjectProgress,
 	getProjectStatusMeta,
 	resolveLinkIcon,
 	resolveProjectImage,
@@ -54,6 +56,9 @@ const coverBasePath = getFileDirFromPath(entry.filePath || "");
 
 // 状态元数据（标准 key → 本地化 + 配色）
 const statusMeta = status ? getProjectStatusMeta(status) : null;
+
+// 变现进度：从项目正文的进度清单（- [x] / - [ ]）自动统计
+const progress = getProjectProgress(entry.body);
 
 // 标签：详情页完整显示所有标签（不折叠成 +N）
 const visibleTags = tags || [];
@@ -130,6 +135,16 @@ const visibleTags = tags || [];
           <p class="mt-2 text-neutral-600 dark:text-neutral-400 leading-relaxed line-clamp-4">
             {description}
           </p>
+        )}
+
+        <!-- 幻想进度条：这个念头落地了多少，条数来自正文的进度清单 -->
+        {progress && (
+          <div class="mt-4">
+            <ManifestProgress
+              percent={progress.percent}
+              detail={`${progress.done}/${progress.total}`}
+            />
+          </div>
         )}
 
         <!-- 外链按钮-->

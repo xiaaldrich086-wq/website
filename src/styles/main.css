@@ -14,6 +14,21 @@
 
 @plugin '@tailwindcss/typography';
 
+/* ==========================================================================
+   深夜创作台：放大 Tailwind 的圆角刻度
+   组件里写的 rounded-lg / rounded-xl / rounded-2xl 走 Tailwind 内置刻度，
+   不经过 variables.styl，所以这里要同步覆盖一次，两套圆角才一致。
+   对齐关系：lg = 12px（按钮）、xl = 16px、2xl = 20px（卡片）、3xl = 24px（容器）
+   ========================================================================== */
+@theme {
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.5rem;
+}
+
 /* 暗色模式选择器配置 */
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -107,6 +122,32 @@ body::before {
 /* 暗色主题下的渐变高光效果 */
 :root.dark .top-gradient-highlight {
     background: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.3) 30%, rgba(0, 0, 0, 0.15) 60%, rgba(0, 0, 0, 0.05) 80%, transparent 100%);
+}
+
+/* ==========================================================================
+   深夜创作台：正文阅读宽度
+   中文一行 30–38 字最好扫，超过就会"读丢行"。720px 约合 36 个汉字/行。
+   列表区是 1100px（pageWidth），Hero 文字区 900px —— 三段宽度各管各的节奏。
+   项目详情页的正文同样走 .markdown-content，一并收窄。
+   ========================================================================== */
+.markdown-content {
+    max-width: var(--prose-max);
+}
+
+/* ==========================================================================
+   深夜创作台：标题走衬线
+   正文内的 h1–h6 统一用 --font-heading（思源宋体 / 霞鹜文楷 / 系统宋体栈），
+   呼应「手稿感」。banner 标题等区域字体由各自的 --font-* 覆盖，优先级更高。
+   ========================================================================== */
+@layer base {
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        font-family: var(--font-heading);
+    }
 }
 
 @layer components {
@@ -279,6 +320,24 @@ body::before {
     .enable-card-border #navbar > div:not(.absolute) {
         @apply transition-all duration-300 border shadow-xs;
         border-color: var(--line-divider) !important;
+    }
+
+    /* 深夜创作台：导航栏做成浮动胶囊，浮在首页全屏 Hero 之上。
+       860px 是量过的：Hero 宽 1100px，胶囊居中后左右各让出 120px，
+       刚好容下左上角的相机参数位（约 103px 宽）与右下角圆钮，不会打架；
+       再窄就会把菜单文字挤成竖排。 */
+    #navbar > div:not(.absolute) {
+        max-width: 860px;
+        margin: 16px auto;
+        border-radius: var(--radius-pill);
+        padding: 0 1.25rem;
+    }
+
+    /* 菜单项一律不换行：flex 空间不足时默认会压缩子项，
+       中文就会被压成「主\\n页」这种竖排，非常难看 */
+    #navbar .btn-plain,
+    #navbar .dropdown-trigger {
+        white-space: nowrap;
     }
 
     /* 壁纸模式切换期间禁止导航栏边框和阴影闪现 */

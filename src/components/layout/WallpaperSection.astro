@@ -10,6 +10,10 @@ import type {
 	BannerVisibilityState,
 } from "@/utils/banner-visibility-utils";
 import type { BackgroundImages } from "@/utils/layout-utils";
+import {
+	getTextColorMode,
+	getWallpaperTextColors,
+} from "@/utils/wallpaper-text-color-utils";
 
 interface Props {
 	state: BannerVisibilityState;
@@ -23,6 +27,31 @@ const wallpaperPosition = state.isFullscreenMode
 	? (backgroundWallpaper.fullscreen?.position ??
 		backgroundWallpaper.banner?.position)
 	: backgroundWallpaper.banner?.position;
+
+// 文字色：按每张壁纸的高对比需求在构建期算好（scripts/generate-wallpaper-text-colors.ts）。
+// 首图是前端随机抽的，服务端算不出是哪张，所以色值挂在每个 slide 上，
+// 由下面的脚本在实例化/切图时写进 --banner-text-color / --banner-subtext-color，
+// 让文字颜色跟着当前背景图走；title 段给大标题，sub 段给副标题与按钮
+// （一张图上下半段明暗常常相反，两段必须各配各的色）。
+const manualTextColor = backgroundWallpaper.common?.textColor;
+const textColorAttrs = (src: string) => {
+	if (manualTextColor) {
+		const mode = getTextColorMode(manualTextColor);
+		return {
+			"data-text-color": manualTextColor,
+			"data-text-mode": mode,
+			"data-subtext-color": manualTextColor,
+			"data-subtext-mode": mode,
+		};
+	}
+	const { title, sub } = getWallpaperTextColors(src);
+	return {
+		"data-text-color": title.color,
+		"data-text-mode": title.mode,
+		"data-subtext-color": sub.color,
+		"data-subtext-mode": sub.mode,
+	};
+};
 ---
 
 <!-- Wallpaper - 如果允许切换则始终渲染，否则只渲染当前模式 -->
@@ -39,7 +68,7 @@ const wallpaperPosition = state.isFullscreenMode
          data-carousel-effect={state.bannerCarouselEffect}>
         {/* 图片放在 <template> 里，浏览器不会发起请求；由轮播脚本挑中随机那张后克隆进 DOM */}
         {backgroundImages.mobile.map((src, index) => (
-            <div class:list={["slide-item block lg:hidden", index === 0 && "active"]} data-index={index}>
+            <div class:list={["slide-item block lg:hidden", index === 0 && "active"]} data-index={index} {...textColorAttrs(src)}>
                 <template>
                     <ImageWrapper
                         alt="Mobile background image of the blog"
@@ -51,12 +80,13 @@ const wallpaperPosition = state.isFullscreenMode
                         sizes="100vw"
                         loading="eager"
                         quality={state.mobileQuality}
+                        showOverlay={false}
                     />
                 </template>
             </div>
         ))}
         {backgroundImages.desktop.map((src, index) => (
-            <div class:list={["slide-item hidden lg:block", index === 0 && "active"]} data-index={index}>
+            <div class:list={["slide-item hidden lg:block", index === 0 && "active"]} data-index={index} {...textColorAttrs(src)}>
                 <template>
                     <ImageWrapper
                         alt="Desktop background image of the blog"
@@ -68,6 +98,7 @@ const wallpaperPosition = state.isFullscreenMode
                         sizes="100vw"
                         loading="eager"
                         quality={state.configQuality}
+                        showOverlay={false}
                     />
                 </template>
             </div>
@@ -87,6 +118,7 @@ const wallpaperPosition = state.isFullscreenMode
                         fetchpriority="high"
                         fadeIn={false}
                         quality={state.mobileQuality}
+                        showOverlay={false}
                     />
                 </div>
             )}
@@ -104,6 +136,7 @@ const wallpaperPosition = state.isFullscreenMode
                         fetchpriority="high"
                         fadeIn={false}
                         quality={state.configQuality}
+                        showOverlay={false}
                     />
                 </div>
             )}
@@ -115,7 +148,7 @@ const wallpaperPosition = state.isFullscreenMode
         {/* 两侧都放在 <template> 里，由下面的脚本按 matchMedia 只实例化匹配的那一侧，
             避免桌面端白下一张手机图（display:none 挡不住 loading="eager"） */}
         {backgroundImages.mobile.length > 0 && (
-            <div class="banner-image-slot absolute inset-0 block lg:hidden">
+            <div class="banner-image-slot absolute inset-0 block lg:hidden" {...textColorAttrs(backgroundImages.mobile[0])}>
                 <template>
                     <ImageWrapper
                         alt="Mobile background image of the blog"
@@ -127,12 +160,13 @@ const wallpaperPosition = state.isFullscreenMode
                         sizes="100vw"
                         loading="eager"
                         quality={state.mobileQuality}
+                        showOverlay={false}
                     />
                 </template>
             </div>
         )}
         {backgroundImages.desktop.length > 0 && (
-            <div class="banner-image-slot absolute inset-0 hidden lg:block">
+            <div class="banner-image-slot absolute inset-0 hidden lg:block" {...textColorAttrs(backgroundImages.desktop[0])}>
                 <template>
                     <ImageWrapper
                         alt="Desktop background image of the blog"
@@ -144,6 +178,7 @@ const wallpaperPosition = state.isFullscreenMode
                         sizes="100vw"
                         loading="eager"
                         quality={state.configQuality}
+                        showOverlay={false}
                     />
                 </template>
             </div>
@@ -163,6 +198,7 @@ const wallpaperPosition = state.isFullscreenMode
                         fetchpriority="high"
                         fadeIn={false}
                         quality={state.mobileQuality}
+                        showOverlay={false}
                     />
                 </div>
             )}
@@ -180,6 +216,7 @@ const wallpaperPosition = state.isFullscreenMode
                         fetchpriority="high"
                         fadeIn={false}
                         quality={state.configQuality}
+                        showOverlay={false}
                     />
                 </div>
             )}
@@ -231,6 +268,19 @@ const wallpaperPosition = state.isFullscreenMode
                         if (ph) ph.classList.add('loaded');
                     }, { once: true });
                 }
+            }
+
+            // 标题字色跟着当前壁纸走：色值在构建期算好挂在 slide 上，这里只负责换变量。
+            // 首图在解析期就抽定，所以变量在首帧之前就已经就位，不会先闪一下白字
+            function applyTextColor(el) {
+                var wrapper = document.getElementById('wallpaper-wrapper');
+                if (!wrapper || !el) return;
+                var title = el.getAttribute('data-text-color');
+                if (!title) return;
+                wrapper.style.setProperty('--banner-text-color', title);
+                wrapper.style.setProperty('--banner-subtext-color', el.getAttribute('data-subtext-color') || title);
+                wrapper.setAttribute('data-banner-text-mode', el.getAttribute('data-text-mode') || 'light');
+                wrapper.setAttribute('data-banner-subtext-mode', el.getAttribute('data-subtext-mode') || 'light');
             }
 
             // 把 <template> 里的图片实例化进 DOM —— 插入的那一刻才开始下载
@@ -332,6 +382,7 @@ const wallpaperPosition = state.isFullscreenMode
 
                 // 直接切换（CSS 处理过渡动画）
                 applySlideChange(slides, nextIndex);
+                applyTextColor(slides[nextIndex]);
 
                 if (resetProgress !== false && appState.isPlaying) {
                     startAutoPlay();
@@ -422,6 +473,7 @@ const wallpaperPosition = state.isFullscreenMode
                 else slides[k].classList.remove('active');
             }
             materialize(firstSlide, true);
+            applyTextColor(firstSlide);
             if (firstSlide) {
                 // 下一帧再放开，后续轮播切换的交叉淡入照旧。双 rAF 是为了确保
                 // opacity:1 已经 flush 成新的 before-change style，恢复时不会倒着跑一遍
@@ -443,6 +495,7 @@ const wallpaperPosition = state.isFullscreenMode
                     if (!hasActive) s[0].classList.add('active');
                     var idx = getCurrentIndex(s);
                     materialize(s[idx], false);
+                    applyTextColor(s[idx]);
                     if (isCarouselEnabled()) materializeAhead(s, idx);
                 };
                 if (lgQuery.addEventListener) lgQuery.addEventListener('change', onBreakpointChange);
@@ -473,6 +526,18 @@ const wallpaperPosition = state.isFullscreenMode
         (function initBannerSingle() {
             var container = document.getElementById('banner-images-container');
             if (!container) return;
+
+            // 标题字色跟着当前壁纸走（同轮播脚本：色值构建期算好，这里负责换变量）
+            function applyTextColor(el) {
+                var wrapper = document.getElementById('wallpaper-wrapper');
+                if (!wrapper || !el) return;
+                var title = el.getAttribute('data-text-color');
+                if (!title) return;
+                wrapper.style.setProperty('--banner-text-color', title);
+                wrapper.style.setProperty('--banner-subtext-color', el.getAttribute('data-subtext-color') || title);
+                wrapper.setAttribute('data-banner-text-mode', el.getAttribute('data-text-mode') || 'light');
+                wrapper.setAttribute('data-banner-subtext-mode', el.getAttribute('data-subtext-mode') || 'light');
+            }
 
             function materialize(slot, high) {
                 var tpl = slot.querySelector('template');
@@ -515,6 +580,7 @@ const wallpaperPosition = state.isFullscreenMode
                     if (isLg && el.classList.contains('lg:hidden')) continue;
                     if (!isLg && el.classList.contains('hidden') && !el.classList.contains('lg:hidden')) continue;
                     materialize(el, true);
+                    applyTextColor(el);
                 }
             }
 
@@ -544,7 +610,7 @@ const wallpaperPosition = state.isFullscreenMode
     {state.showBannerPageTitle && (
         <div class="banner-page-title-overlay absolute inset-0 z-20 hidden lg:flex items-center justify-center pointer-events-none">
             <div class="w-4/5 lg:w-3/4 text-center mb-0">
-                <div class="banner-page-title font-bold text-white leading-tight inline-flex items-center justify-center gap-3">
+                <div class="banner-page-title font-bold leading-tight inline-flex items-center justify-center gap-3">
                     {/* <Icon name="material-symbols:bookmark-rounded" class="banner-page-title-icon" /> */}
                     <span class="banner-page-title-text">{title}</span>
                 </div>

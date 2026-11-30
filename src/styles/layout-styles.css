@@ -18,9 +18,9 @@ html.is-page-transitioning .banner-home-text-overlay {
     display: none !important;
 }
 
-/* Banner text styles */
+/* Banner text styles
+   阴影与颜色统一在 banner-title.css 里按当前壁纸给，这里只管入场动画与排版 */
 .banner-title {
-    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.7);
     animation: banner-fadeInUp 0.3s ease-out;
     font-weight: bold;
     /* 防止大字体标题溢出容器 */
@@ -29,7 +29,6 @@ html.is-page-transitioning .banner-home-text-overlay {
 }
 
 .banner-subtitle {
-    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.6);
     animation: banner-fadeInUp 0.3s ease-out 0.3s both;
 }
 
@@ -97,14 +96,12 @@ html.is-page-transitioning .banner-home-text-overlay {
         font-size: min(var(--banner-title-size, 3rem), 10vw) !important;
         line-height: 1.1 !important;
         margin-bottom: 0.5rem !important;
-        text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.8) !important; /* 增强阴影 */
     }
     
     /* 副标题字体优化 */
     .banner-subtitle {
         font-size: 1rem !important;
         line-height: 1.3 !important;
-        text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.7) !important;
     }
     
 }
@@ -140,14 +137,12 @@ html.is-page-transitioning .banner-home-text-overlay {
         font-size: min(var(--banner-title-size, 3rem), 10vw) !important;
         line-height: 1.1 !important;
         margin-bottom: 0.75rem !important;
-        text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.8) !important;
     }
 
     /* 副标题字体优化 */
     .banner-subtitle {
         font-size: 1.125rem !important;
         line-height: 1.4 !important;
-        text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.7) !important;
     }
 
 }
@@ -183,14 +178,12 @@ html.is-page-transitioning .banner-home-text-overlay {
         font-size: min(var(--banner-title-size, 3rem), 8vw) !important;
         line-height: 1.1 !important;
         margin-bottom: 0.85rem !important;
-        text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.8) !important;
     }
     
     /* 副标题字体优化 */
     .banner-subtitle {
         font-size: 1.25rem !important;
         line-height: 1.4 !important;
-        text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.7) !important;
     }
 
 }
@@ -226,14 +219,12 @@ html.is-page-transitioning .banner-home-text-overlay {
         font-size: min(var(--banner-title-size, 3rem), 7vw) !important;
         line-height: 1.1 !important;
         margin-bottom: 1rem !important;
-        text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.8) !important;
     }
     
     /* 副标题字体优化 */
     .banner-subtitle {
         font-size: 1.5rem !important;
         line-height: 1.4 !important;
-        text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.7) !important;
     }
     
 }
@@ -397,19 +388,6 @@ html.is-page-transitioning .banner-home-text-overlay {
     .banner-subtitle {
         font-size: 0.9rem;
         margin-top: 0.5rem;
-    }
-}
-
-/* 移动端暗色模式文字阴影优化（仅横幅/全屏壁纸模式） */
-@media (max-width: 1023px) and (prefers-color-scheme: dark) {
-    html.dark[data-wallpaper-mode="banner"] .banner-title,
-    html.dark[data-wallpaper-mode="fullscreen"] .banner-title {
-        text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.8);
-    }
-
-    html.dark[data-wallpaper-mode="banner"] .banner-subtitle,
-    html.dark[data-wallpaper-mode="fullscreen"] .banner-subtitle {
-        text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.7);
     }
 }
 
@@ -870,16 +848,8 @@ html:not([data-wallpaper-mode="overlay"]):not([data-wallpaper-mode="none"]):not(
     scroll-margin-top: 1rem;
 }
 
-/* 壁纸晕影，仅 banner + fullscreen：边缘压暗、中心保持鲜明（纯静态） */
-html[data-wallpaper-mode="banner"] #wallpaper-wrapper::after,
-html[data-wallpaper-mode="fullscreen"] #wallpaper-wrapper::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 6;
-    pointer-events: none;
-    background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.28) 100%);
-}
+/* 原来的壁纸晕影（边缘径向压暗）已移除：可读性改由按图取色的字色负责，
+   照片的边缘与四角不再被吃掉细节 */
 
 /* Fullscreen 模式下主内容在壁纸下方，用 relative 定位紧跟壁纸 */
 

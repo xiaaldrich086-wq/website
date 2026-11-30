@@ -1,6 +1,7 @@
 import type { SiteConfig } from "@/types/siteConfig";
 import { resolvePageToggles } from "../utils/page-toggle-utils";
 import { resolveSiteLang } from "../utils/site-config-utils";
+import siteSettings from "./site-settings.json";
 
 // 定义站点语言
 // 语言代码，例如：'zh_CN', 'zh_TW', 'en', 'ja', 'ru', 'ko'。
@@ -52,7 +53,8 @@ export const siteConfig: SiteConfig = {
 	subtitle: "让幻想，落到现实里",
 
 	// 站点 URL
-	site_url: "https://firefly.cuteleaf.cn",
+	// 留白：占位地址，部署前替换为你自己的域名（影响 sitemap、RSS 等绝对链接）
+	site_url: "https://example.com",
 
 	// 站点描述
 	description:
@@ -62,27 +64,29 @@ export const siteConfig: SiteConfig = {
 	keywords: ["幻想变现", "音乐可视化", "键盘钢琴", "Three.js", "自留地"],
 
 	// 主题色
+	// 默认值来自 src/config/site-settings.json（后台「主题设置」写入的文件），
+	// 改动后：开发环境立即生效，生产环境需要重新构建（约 1-2 分钟）。
 	themeColor: {
 		// 「冷色相」的默认值（OKLCH 色相，0-360）。静谧蓝紫约 240-270。
 		// 配色是冷暖双色相的：这里调的是冷色基底（结构、背景、正文色系），
 		// 暖色（暖灯橙，固定 hue 40）只做强调与情绪点 —— 见 styles/variables.styl。
-		// 演变：原模板 165 青绿 → 205 水青蓝 → 60 暖橙 → 250 静谧蓝紫（冷暖交界）
-		hue: 250,
+		hue: siteSettings.themeColor.hue,
 		// 默认模式："light" 亮色，"dark" 暗色，"system" 跟随系统
-		defaultMode: "system",
+		defaultMode: siteSettings.themeColor
+			.defaultMode as SiteConfig["themeColor"]["defaultMode"],
 	},
 
 	// 页面整体宽度（单位：rem）
 	// 数值越大可以让页面内容区域更宽
-	// 在使用单侧栏边栏时，建议调低一些宽度以获得更好的视觉效果。
-	pageWidth: 100,
+	// 深夜创作台：列表区按 1100px 设计（68.75rem），阅读区另有 --prose-max: 720px 收窄
+	pageWidth: 68.75,
 
-	// 网站Card样式配置
+	// 网站Card样式配置（默认值同样可在后台「主题设置」里调整）
 	card: {
 		// 是否开启卡片边框和阴影，开启后让网站更有立体感
-		border: false,
+		border: siteSettings.cardBorder,
 		// 是否让卡片风格跟随主题色相
-		followTheme: false,
+		followTheme: siteSettings.cardFollowTheme,
 	},
 
 	// Favicon 配置
@@ -146,7 +150,7 @@ export const siteConfig: SiteConfig = {
 	// 分类导航栏按钮样式
 	// "pill"：胶囊，主题色浅底圆角
 	// "rectangle"：矩形，配色同胶囊，仅圆角更小
-	categoryStyle: "rectangle",
+	categoryStyle: "pill",
 
 	// 标签样式，作用于文章列表底部标签、标签页和侧边栏标签
 	// "pill"：胶囊，主题色底圆角
@@ -160,7 +164,8 @@ export const siteConfig: SiteConfig = {
 	// ── 文章列表布局配置 ──────────────────────────────────
 	postListLayout: {
 		// 默认布局模式："list" 列表模式（单列布局），"grid" 网格模式（多列布局）
-		defaultMode: "list",
+		// 深夜创作台用双栏网格：填满 1100px 的列表区，卡片不挤
+		defaultMode: "grid",
 		// 移动端默认布局模式，不设置则跟随 defaultMode
 		mobileDefaultMode: "grid",
 		// 列表模式下封面图显示在哪一侧："right" 右侧，"left" 左侧
@@ -208,7 +213,9 @@ export const siteConfig: SiteConfig = {
 			// 是否开启瀑布流布局，同时有封面图和无封面图的混合文章推荐开启
 			masonry: false,
 			// 网格模式卡片最小宽度(px)，浏览器根据容器宽度自动计算列数
-			columnWidth: 320,
+			// 540px 让 1100px 的列表区正好落成两列：1100 / 540 = 2.03 → repeat(2, 1fr)
+			// 窗口变窄时会自然退回单列，不用写死断点
+			columnWidth: 540,
 			// 网格模式封面是否撑满卡片贴边
 			// true：封面顶到卡片左右和上边缘，只有上面两角是圆角
 			// false：封面按卡片内边距内缩，上、左、右留出间距，四角都是圆角
@@ -262,13 +269,15 @@ export const siteConfig: SiteConfig = {
 	// ── Bilibili配置 ──────────────────────────────────
 	bilibili: {
 		// 你的 Bilibili 用户 UID
-		uid: "38932988",
+		// 留白：填写你自己的 UID
+		uid: "",
 	},
 
 	// ── 番组计划bangumi配置 ──────────────────────────────────
 	bangumi: {
 		// Bangumi用户ID
-		userId: "1143164",
+		// 留白：填写你自己的用户 ID
+		userId: "",
 		// 数据模式：static=构建时获取，dynamic=客户端实时获取
 		// static 模式在构建时获取数据并静态渲染，部署后数据不更新
 		// dynamic 模式在浏览器中实时请求 API，始终显示最新数据
@@ -292,7 +301,8 @@ export const siteConfig: SiteConfig = {
 	// ── VNDB配置 ──────────────────────────────────
 	vndb: {
 		// VNDB 用户 ID
-		userId: "u358128",
+		// 留白：填写你自己的用户 ID
+		userId: "",
 		// 数据模式：static=构建时获取，dynamic=客户端实时获取
 		// static 模式在构建时获取数据并静态渲染，部署后数据不更新
 		// dynamic 模式在浏览器中实时请求 API，始终显示最新数据
@@ -312,9 +322,10 @@ export const siteConfig: SiteConfig = {
 	// ── MyAnimeList配置 ──────────────────────────────────
 	mal: {
 		// MyAnimeList 用户名（列表需为公开状态，私密列表无法读取）
-		username: "cuteleaf",
+		// 留白：填写你自己的用户名
+		username: "",
 		// MyAnimeList Client ID，在 https://myanimelist.net/apiconfig 注册免费应用后获取
-		clientId: "	0ef34371450f9c6c809deaadec6aa8f3",
+		clientId: "",
 		// MAL API 地址
 		apiUrl: "https://api.myanimelist.net/v2",
 		// 动画条目详情页地址，末尾需要带 /

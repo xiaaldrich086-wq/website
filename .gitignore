@@ -19,6 +19,12 @@ pnpm-debug.log*
 # environment variables
 .env
 .env.production
+.env.local
+
+# 后台运行时数据（SQLite、回收站、密码重置链接）
+data/
+dev-server.log
+*.tmp
 
 # macOS-specific files
 .DS_Store

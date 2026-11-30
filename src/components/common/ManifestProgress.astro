@@ -1,0 +1,120 @@
+---
+/**
+ * 「幻想进度条」—— 全站的标志性组件
+ *
+ * 一条从幻紫渐变到暖橙的进度：左边是还没落地的念头，右边是已经能跑的东西。
+ * 轨道用虚线块画，表示「还没被实现的部分」；填充是实色渐变，表示已经走完的路。
+ *
+ * 用法：
+ *   <ManifestProgress percent={60} detail="3/5" />
+ *   <ManifestProgress percent={100} compact />   // 狭窄位置用紧凑模式
+ *
+ * 数值一般来自项目的进度清单（getProjectProgress），也可以手动传。
+ */
+interface Props {
+	/** 完成度 0–100 */
+	percent: number;
+	/** 明细说明，只进 title 提示，如 "3/5" */
+	detail?: string;
+	/** 紧凑模式：不显示两端的「幻想 / 现实」标签，用于列表行等狭窄位置 */
+	compact?: boolean;
+	class?: string;
+}
+
+const { percent, detail, compact = false, class: className } = Astro.props;
+
+const value = Math.max(0, Math.min(100, Math.round(percent)));
+const tip = detail
+	? `幻想 ${value}% 现实 · ${detail}`
+	: `幻想 ${value}% 现实`;
+---
+
+<div
+	class:list={["manifest", compact && "is-compact", className]}
+	title={tip}
+>
+	{!compact && <span class="manifest-end">幻想</span>}
+
+	<span
+		class="manifest-track"
+		role="progressbar"
+		aria-valuenow={value}
+		aria-valuemin="0"
+		aria-valuemax="100"
+		aria-label="变现进度"
+	>
+		<span class="manifest-fill" style={`width: ${value}%`}></span>
+	</span>
+
+	{!compact && <span class="manifest-end is-real">现实</span>}
+
+	<span class="manifest-value">{value}%</span>
+</div>
+
+<style>
+	.manifest {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		width: 100%;
+		min-width: 0;
+	}
+
+	.is-compact {
+		width: auto;
+		gap: 0.375rem;
+	}
+
+	.manifest-end {
+		font-size: 0.6875rem;
+		letter-spacing: 0.06em;
+		white-space: nowrap;
+		color: var(--content-meta);
+	}
+
+	/* 右端是「现实」，用暖橙点亮 */
+	.manifest-end.is-real {
+		color: var(--accent);
+	}
+
+	/* 轨道：虚线块 = 还没实现的部分 */
+	.manifest-track {
+		flex: 1;
+		min-width: 2.75rem;
+		height: 0.5rem;
+		border-radius: 2px;
+		overflow: hidden;
+		background-image: repeating-linear-gradient(
+			90deg,
+			var(--line-color) 0 5px,
+			transparent 5px 9px
+		);
+	}
+
+	.is-compact .manifest-track {
+		height: 0.375rem;
+		min-width: 2rem;
+	}
+
+	/* 填充：幻紫 → 暖橙，从幻想走到现实 */
+	.manifest-fill {
+		display: block;
+		height: 100%;
+		background-image: linear-gradient(90deg, var(--primary), var(--accent));
+		transition: width var(--duration-slower) var(--ease-decelerate);
+	}
+
+	.manifest-value {
+		font-family: var(--font-number);
+		font-size: 0.6875rem;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		color: var(--content-meta);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.manifest-fill {
+			transition: none;
+		}
+	}
+</style>

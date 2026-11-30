@@ -3576,12 +3576,15 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	/* ── 琴键 ── */
-	/* 3D 舞台：给整排琴键一个透视与倾角，键体靠 translateZ 抬起，
-	   按下时往下沉 —— 比纯平面多一层"立起来的琴"的空间感 */
+	/* 3D 舞台：琴键靠 .piano__keys 的倾角 + 键体的 translateZ 抬起，
+	   按下时往下沉 —— 比纯平面多一层"立起来的琴"的空间感。
+	   注意：这里不能写 perspective —— 透视只作用于**直接子元素**，
+	   中间隔着 .piano__scroll，键盘其实拿不到它（画面看不出任何变化），
+	   但浏览器做命中测试时却会把它算进去：越靠两端的键，可点区域离
+	   画面越远，最左边的第一个白键（Z）点下去命中的是旁边的黑键或 X。
+	   去掉这两个声明后，命中区域重新和画面严丝合缝。 */
 	.piano__stage {
 		position: relative;
-		perspective: 1500px;
-		perspective-origin: 50% -10%;
 	}
 
 	.piano__keys {
@@ -4735,12 +4738,10 @@ function jumpToOverview(event: MouseEvent): void {
 	}
 
 	/* ── 键位提示：不可弹的键、即将到来的键 ──
-	   当前键位层只有两个八度，视野里另外那半边键盘按不到；
+	   当前键位层只有两个八度，视野里另外那半边键盘按不到 ——
+	   以前靠整键压暗来区分，现在明暗与可弹键保持一致（键盘看起来是一整排），
+	   "这一层弹不到"只留在 hover 的 tooltip 里；
 	   即将到来的音提前点亮，给人留出找键的时间（字符在瀑布条上）。 */
-	.piano__key.is-locked:not(.is-down) {
-		filter: brightness(0.62) saturate(0.5);
-	}
-
 	.piano__key.is-coming:not(.is-down) {
 		box-shadow:
 			inset 0 0 0 2px rgb(var(--piano-soft-rgb) / 0.55),

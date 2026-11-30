@@ -1,0 +1,168 @@
+---
+/**
+ * 首页最新动态：轻量时间线
+ *
+ * 直接读 src/content/dynamic/ 里的记录，按时间倒序取前几条。
+ * 和「正在变现」台账的分工：台账按项目汇总成果，这里按时间播报过程。
+ */
+import { getCollection } from "astro:content";
+import { Icon } from "astro-icon/components";
+import { url } from "@/utils/url-utils";
+
+interface Props {
+	/** 显示几条，默认 3 */
+	limit?: number;
+}
+
+const { limit = 3 } = Astro.props;
+
+/** 把 markdown 正文压成一行纯文本摘要 */
+function toExcerpt(markdown: string, max = 72): string {
+	const text = markdown
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/[#>*_`~]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+const entries = (await getCollection("dynamic"))
+	.sort((a, b) => b.data.published.getTime() - a.data.published.getTime())
+	.slice(0, limit);
+
+const items = entries.map((entry) => ({
+	body: toExcerpt(entry.body ?? ""),
+	published: entry.data.published,
+}));
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const formatDateTime = (d: Date) =>
+	`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+---
+
+{
+	items.length > 0 && (
+		<section class="timeline-section" aria-labelledby="timeline-heading">
+			<header class="section-head">
+				<h2 id="timeline-heading" class="section-title">
+					最新动态
+				</h2>
+				<a class="section-more" href={url("/dynamic/")}>
+					全部动态
+					<Icon name="material-symbols:chevron-right-rounded" class="text-base" />
+				</a>
+			</header>
+
+			<ol class="timeline">
+				{items.map((item) => (
+					<li class="timeline-item">
+						<span class="timeline-node" aria-hidden="true" />
+						<time class="timeline-time" datetime={item.published.toISOString()}>
+							{formatDateTime(item.published)}
+						</time>
+						<p class="timeline-text">{item.body}</p>
+					</li>
+				))}
+			</ol>
+		</section>
+	)
+}
+
+<style>
+	.timeline-section {
+		margin-bottom: var(--section-gap);
+	}
+
+	.section-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 1.25rem;
+	}
+
+	.section-title {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.625rem;
+		font-family: var(--font-heading);
+		font-size: 1.375rem;
+		font-weight: 600;
+		color: var(--deep-text);
+	}
+
+	.section-title::before {
+		content: "";
+		width: 3px;
+		height: 1.125rem;
+		border-radius: 9999px;
+		background: var(--accent);
+	}
+
+	.section-more {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.125rem;
+		font-size: 0.8125rem;
+		color: var(--content-meta);
+		transition: color var(--duration-normal) var(--ease-standard);
+	}
+
+	.section-more:hover {
+		color: var(--primary-strong);
+	}
+
+	/* 时间线：一条竖线串起节点，线走 --line-color，节点用暖橙点亮 */
+	.timeline {
+		position: relative;
+		padding-left: 1.25rem;
+		border-left: 1px solid var(--line-color);
+		display: flex;
+		flex-direction: column;
+		gap: 1.5rem;
+	}
+
+	.timeline-item {
+		position: relative;
+	}
+
+	.timeline-node {
+		position: absolute;
+		left: calc(-1.25rem - 0.3125rem);
+		top: 0.4375rem;
+		width: 0.5625rem;
+		height: 0.5625rem;
+		border-radius: 9999px;
+		background: var(--accent);
+		box-shadow: 0 0 0 3px var(--page-bg);
+	}
+
+	.timeline-time {
+		display: block;
+		font-family: var(--font-number);
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.04em;
+		color: var(--content-meta);
+		margin-bottom: 0.3125rem;
+	}
+
+	.timeline-text {
+		font-size: 0.9375rem;
+		line-height: 1.85;
+		color: var(--deep-text);
+		opacity: 0.86;
+	}
+
+	@media (max-width: 767px) {
+		.timeline {
+			padding-left: 1rem;
+			gap: 1.25rem;
+		}
+
+		.timeline-node {
+			left: calc(-1rem - 0.28125rem);
+		}
+	}
+</style>

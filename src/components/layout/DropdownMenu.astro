@@ -38,20 +38,69 @@ const hasChildren = processedLink.children && processedLink.children.length > 0;
 		</button>
 		<div class="dropdown-menu" data-dropdown-menu>
 			<DropdownPanel class="dropdown-content">
-				{processedLink.children?.map((child, index) => (
-					<DropdownItem
-						href={child.external ? child.url : url(child.url)}
-						target={child.external ? "_blank" : undefined}
-						isLast={index === (processedLink.children?.length || 0) - 1}
-						class="dropdown-item focus-ring-inset h-10"
-					>
-						{child.icon && <Icon name={child.icon} class="text-[1.25rem] mr-3 navbar-icon" />}
-						<span>{child.name}</span>
-						{child.external && (
-							<Icon name="fa7-solid:arrow-up-right-from-square" class="text-[0.75rem] text-black/25 dark:text-white/25 ml-auto" />
-						)}
-					</DropdownItem>
-				))}
+				{processedLink.children?.map((child, index) => {
+					const prev = processedLink.children?.[index - 1];
+					// 只在跨分组的边界画分隔线：分组之间，或分组与独立条目之间
+					const separated =
+						index > 0 && (child.group === true || prev?.group === true);
+
+					return (
+						<div
+							class:list={[
+								"dropdown-slot",
+								separated && "dropdown-slot-separated",
+							]}
+						>
+							{child.group ? (
+								/* 分组：小标题 + 组内条目，标题不可点击 */
+								<div class="dropdown-group">
+									<div class="dropdown-group-title">
+										{child.icon && (
+											<Icon name={child.icon} class="text-[1.05rem] mr-2 navbar-icon" />
+										)}
+										<span>{child.name}</span>
+									</div>
+									{child.children?.map((sub) => (
+										<DropdownItem
+											href={sub.external ? sub.url : url(sub.url)}
+											target={sub.external ? "_blank" : undefined}
+											class="dropdown-item focus-ring-inset h-10"
+										>
+											{sub.icon && (
+												<Icon name={sub.icon} class="text-[1.25rem] mr-3 navbar-icon" />
+											)}
+											<span>{sub.name}</span>
+											{sub.external && (
+												<Icon
+													name="fa7-solid:arrow-up-right-from-square"
+													class="text-[0.75rem] text-black/25 dark:text-white/25 ml-auto"
+												/>
+											)}
+										</DropdownItem>
+									))}
+								</div>
+							) : (
+								<DropdownItem
+									href={child.external ? child.url : url(child.url)}
+									target={child.external ? "_blank" : undefined}
+									isLast={index === (processedLink.children?.length || 0) - 1}
+									class="dropdown-item focus-ring-inset h-10"
+								>
+									{child.icon && (
+										<Icon name={child.icon} class="text-[1.25rem] mr-3 navbar-icon" />
+									)}
+									<span>{child.name}</span>
+									{child.external && (
+										<Icon
+											name="fa7-solid:arrow-up-right-from-square"
+											class="text-[0.75rem] text-black/25 dark:text-white/25 ml-auto"
+										/>
+									)}
+								</DropdownItem>
+							)}
+						</div>
+					);
+				})}
 			</DropdownPanel>
 		</div>
 	) : (
@@ -75,6 +124,24 @@ const hasChildren = processedLink.children && processedLink.children.length > 0;
 
 	.dropdown-container {
 		@apply relative;
+	}
+
+	/* 分组标题：小字、次级色，只做标签不可点 */
+	.dropdown-group-title {
+		display: flex;
+		align-items: center;
+		padding: 0.25rem 0.75rem 0.375rem;
+		font-size: 0.75rem;
+		font-weight: 500;
+		letter-spacing: 0.02em;
+		color: var(--content-meta);
+	}
+
+	/* 跨分组的边界：一条发丝线 + 额外呼吸空间 */
+	.dropdown-slot-separated {
+		margin-top: 0.375rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--line-divider);
 	}
 
 	.dropdown-menu {

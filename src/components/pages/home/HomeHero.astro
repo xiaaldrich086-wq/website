@@ -1,0 +1,584 @@
+---
+/**
+ * 首页 Hero：全屏沉浸式「取景框」
+ *
+ * 结构（从下往上叠）：背景插画 + 暗角 → 星尘粒子 → 文字与信息位 → 取景框
+ *   · 四角 L 形线：相机取景框
+ *   · 左上：幻想/现实的比例 + 站点运行天数（相机参数位）
+ *   · 中心：彩色斜线大字
+ *   · 右侧：竖排的 FANTASY → REAL
+ *   · 底部两角：音乐 / 更多
+ *
+ * 想换背景图，改下面 heroBgSrc 这一行即可（src/assets 下任意一张）。
+ */
+import { getImage } from "astro:assets";
+import { Icon } from "astro-icon/components";
+import heroBgSrc from "@/assets/images/DesktopWallpaper/golden-classroom.png";
+import { siteConfig } from "@/config";
+import { getSortedProjects } from "@/utils/content-utils";
+import { getProjectProgress } from "@/utils/projects-utils";
+import { url } from "@/utils/url-utils";
+
+// 背景插画：压到 1920 宽再输出 webp，别把原图直接丢给浏览器
+const heroBg = await getImage({ src: heroBgSrc, width: 1920, format: "webp" });
+
+const heroTitle = "幻想变现";
+const heroSubtitle = "把脑中的幻想，变成能跑的东西";
+
+// 相机参数位上的「幻想 → 现实」比例：取所有项目变现进度的平均值，真实数据
+const progresses = (await getSortedProjects())
+	.map((project) => getProjectProgress(project.body))
+	.filter((p): p is NonNullable<typeof p> => p !== null);
+const manifestPercent =
+	progresses.length > 0
+		? Math.round(
+				progresses.reduce((sum, p) => sum + p.percent, 0) / progresses.length,
+			)
+		: 0;
+
+// 站点运行天数
+const startDate = new Date(`${siteConfig.siteStartDate}T00:00:00+08:00`);
+const runningDays =
+	Math.floor((Date.now() - startDate.getTime()) / 86_400_000) + 1;
+---
+
+<section class="hero" aria-labelledby="hero-heading">
+	<div class="hero-bg" style={`--hero-bg-image: url(${heroBg.src})`}></div>
+	<canvas class="hero-canvas" aria-hidden="true"></canvas>
+
+	<!-- 相机取景框 -->
+	<div class="viewfinder" aria-hidden="true"></div>
+
+	<!-- 左上：相机参数位 -->
+	<p class="hero-meta">
+		<span class="meta-row">FANTASY</span>
+		<span class="meta-value">{manifestPercent}%</span>
+		<span class="meta-row">REAL</span>
+		<span class="meta-row meta-dim">DAY {runningDays}</span>
+	</p>
+
+	<!-- 中心 -->
+	<div class="hero-center">
+		<p class="hero-eyebrow">
+			<span class="hero-dot" aria-hidden="true"></span>
+			幻想正在变现中
+		</p>
+
+		<h2 id="hero-heading" class="hero-title" data-text={heroTitle}>
+			{heroTitle}
+		</h2>
+
+		<p class="hero-subtitle">{heroSubtitle}</p>
+
+		<div class="hero-actions">
+			<a class="hero-btn hero-btn-primary" href={url("/projects/")}>
+				看看作品
+				<Icon name="material-symbols:arrow-forward-rounded" class="text-base" />
+			</a>
+			<a class="hero-btn" href={url("/archive/")}>读文章</a>
+		</div>
+	</div>
+
+	<!-- 右侧竖排 -->
+	<p class="hero-side" aria-hidden="true">
+		<span>FANTASY</span>
+		<span>→ REAL</span>
+		<span>OFF DRAFT</span>
+	</p>
+
+	<!-- 右下角：圆形快捷入口 -->
+	<nav class="hero-foot" aria-label="快捷入口">
+		<a class="hero-round" href={url("/music/")} aria-label="音乐可视化">
+			<Icon name="material-symbols:graphic-eq" class="text-xl" />
+		</a>
+		<a class="hero-round" href={url("/projects/")} aria-label="全部作品">
+			<Icon name="material-symbols:more-horiz" class="text-xl" />
+		</a>
+	</nav>
+</section>
+
+<style>
+	.hero {
+		position: relative;
+		/* 通栏铺满视口：左右不留白、不通圆角，整屏就是取景框 */
+		width: 100vw;
+		margin-left: calc(50% - 50vw);
+		height: 100vh;
+		/* svh 跟着地址栏收放，手机上不会顶掉一截 */
+		height: 100svh;
+		min-height: 640px;
+		overflow: hidden;
+		background: var(--page-bg);
+		margin-bottom: var(--section-gap);
+	}
+
+	/* 内容列默认横向裁剪，通栏 Hero 得先放开它。
+	   用 :has() 只在首页有 Hero 时生效，文章页（宽表格、长代码块）保持原样；
+	   不支持 :has() 的浏览器降级成内容列宽度，只是没那么开阔。
+	   注意：整条选择器要写在同一个 :global() 里 ——
+	   写成 `:global(#content-column):has(:global(.hero))` 时，Astro 只剥掉最外层，
+	   内层 :global 会原样输出成非法伪类，整条规则被浏览器丢弃，Hero 就还是被裁着。 */
+	:global(#content-column:has(.hero)) {
+		overflow-x: visible;
+	}
+
+	/* 100vw 把滚动条宽度也算进去了，兜住多出来的几像素。
+	   clip 不创建滚动容器，不影响侧栏吸顶。 */
+	:global(html:has(.hero)) {
+		overflow-x: clip;
+	}
+
+	/* 首页不显示分类栏：它排在 Hero 之前，会把全屏 Hero 往下挤掉一百多像素，
+	   首屏就"铺不满"了。分类入口在归档页和分类页都还有，首页靠 Hero 的按钮进。 */
+	:global(#content-column:has(.hero) #category-bar-wrapper) {
+		display: none;
+	}
+
+	/* ── 背景插画 + 暗角 ─────────────────────────────────── */
+	.hero-bg {
+		position: absolute;
+		inset: 0;
+		background-image: var(--hero-bg-image);
+		background-size: cover;
+		background-position: center;
+		filter: brightness(0.55) saturate(1.1);
+	}
+
+	/* 暗角：四边压下去，中间留亮，文字才浮得出来 */
+	.hero-bg::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		background: radial-gradient(
+			circle at center,
+			transparent 30%,
+			rgb(11 14 20 / 0.85) 100%
+		);
+	}
+
+	/* 星尘：叠在插画上的一层薄粒子，不抢戏 */
+	.hero-canvas {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+		opacity: 0.55;
+	}
+
+	/* ── 取景框：四角 L 形线 ─────────────────────────────── */
+	.viewfinder {
+		position: absolute;
+		inset: 24px;
+		pointer-events: none;
+		z-index: 5;
+	}
+
+	.viewfinder::before,
+	.viewfinder::after {
+		content: "";
+		position: absolute;
+		width: 28px;
+		height: 28px;
+		border: 2px solid rgb(255 255 255 / 0.5);
+	}
+
+	.viewfinder::before {
+		top: 0;
+		left: 0;
+		border-right: none;
+		border-bottom: none;
+	}
+
+	.viewfinder::after {
+		bottom: 0;
+		right: 0;
+		border-left: none;
+		border-top: none;
+	}
+
+	/* ── 左上：相机参数位 ────────────────────────────────── */
+	.hero-meta {
+		position: absolute;
+		top: 48px;
+		left: 48px;
+		z-index: 6;
+		display: flex;
+		flex-direction: column;
+		font-family: var(--font-code, ui-monospace, monospace);
+		font-size: 13px;
+		line-height: 1.6;
+		color: rgb(255 255 255 / 0.85);
+		letter-spacing: 0.08em;
+	}
+
+	.meta-value {
+		font-size: 1.75rem;
+		line-height: 1.2;
+		font-weight: 600;
+		color: var(--accent);
+	}
+
+	.meta-dim {
+		margin-top: 0.5rem;
+		color: rgb(255 255 255 / 0.45);
+	}
+
+	/* ── 中心：彩色斜线大字 ──────────────────────────────── */
+	.hero-center {
+		position: relative;
+		z-index: 3;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 1.25rem;
+		height: 100%;
+		padding: 5rem 1.5rem;
+		text-align: center;
+	}
+
+	.hero-eyebrow {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.8125rem;
+		letter-spacing: 0.16em;
+		color: rgb(255 255 255 / 0.8);
+	}
+
+	.hero-dot {
+		width: 0.4375rem;
+		height: 0.4375rem;
+		border-radius: 9999px;
+		background: var(--accent);
+		animation: hero-pulse 3s var(--ease-standard) infinite;
+	}
+
+	@keyframes hero-pulse {
+		0% {
+			box-shadow: 0 0 0 0 rgb(255 184 107 / 0.35);
+		}
+		70% {
+			box-shadow: 0 0 0 0.5rem rgb(255 184 107 / 0);
+		}
+		100% {
+			box-shadow: 0 0 0 0 rgb(255 184 107 / 0);
+		}
+	}
+
+	/* 彩色渐变文字：红→橙→紫→绿→粉，作为整页唯一的「海报」时刻 */
+	.hero-title {
+		position: relative;
+		font-family: var(--font-heading);
+		font-size: clamp(72px, 12vw, 160px);
+		font-weight: 900;
+		line-height: 1.05;
+		letter-spacing: 0.02em;
+		background: linear-gradient(
+			90deg,
+			#ff6b6b 0%,
+			#ffb86b 20%,
+			#7c5cff 50%,
+			#5cd6a0 75%,
+			#ff6b9d 100%
+		);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		text-wrap: balance;
+	}
+
+	/* 45° 斜线纹理叠在字面上，做出印刷质感 */
+	.hero-title::after {
+		content: attr(data-text);
+		position: absolute;
+		inset: 0;
+		background: repeating-linear-gradient(
+			45deg,
+			transparent 0px,
+			transparent 3px,
+			rgb(0 0 0 / 0.35) 3px,
+			rgb(0 0 0 / 0.35) 5px
+		);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		pointer-events: none;
+	}
+
+	.hero-subtitle {
+		max-width: 32rem;
+		font-size: 1.0625rem;
+		line-height: 1.8;
+		color: rgb(255 255 255 / 0.82);
+		text-shadow: 0 1px 12px rgb(0 0 0 / 0.5);
+	}
+
+	.hero-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.75rem;
+		margin-top: 0.5rem;
+	}
+
+	.hero-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		height: 2.75rem;
+		padding: 0 1.375rem;
+		font-size: 0.9375rem;
+		font-weight: 500;
+		border-radius: var(--radius-button);
+		border: 1px solid rgb(255 255 255 / 0.28);
+		color: #fff;
+		background: rgb(255 255 255 / 0.06);
+		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(8px);
+		transition:
+			background-color var(--duration-normal) var(--ease-standard),
+			border-color var(--duration-normal) var(--ease-standard),
+			transform var(--duration-normal) var(--ease-standard);
+	}
+
+	.hero-btn:hover {
+		border-color: var(--primary);
+		background: rgb(124 92 255 / 0.22);
+		transform: translateY(-1px);
+	}
+
+	.hero-btn-primary {
+		background: var(--primary);
+		border-color: var(--primary);
+	}
+
+	.hero-btn-primary:hover {
+		background: var(--primary-strong);
+		border-color: var(--primary-strong);
+	}
+
+	.hero-btn:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+
+	/* ── 右侧竖排文字 ────────────────────────────────────── */
+	.hero-side {
+		position: absolute;
+		right: 48px;
+		top: 50%;
+		transform: translateY(-50%);
+		z-index: 6;
+		writing-mode: vertical-rl;
+		font-family: var(--font-code, ui-monospace, monospace);
+		font-size: 12px;
+		letter-spacing: 0.3em;
+		color: rgb(255 255 255 / 0.5);
+	}
+
+	/* ── 右下角圆形入口 ──────────────────────────────────── */
+	.hero-foot {
+		position: absolute;
+		right: 48px;
+		bottom: 44px;
+		z-index: 6;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	.hero-round {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		border-radius: var(--radius-pill);
+		border: 1px solid rgb(255 255 255 / 0.18);
+		background: rgb(255 255 255 / 0.08);
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
+		color: rgb(255 255 255 / 0.85);
+		transition:
+			background-color var(--duration-normal) var(--ease-standard),
+			border-color var(--duration-normal) var(--ease-standard),
+			color var(--duration-normal) var(--ease-standard);
+	}
+
+	.hero-round:hover {
+		background: rgb(124 92 255 / 0.28);
+		border-color: var(--primary);
+		color: #fff;
+	}
+
+	.hero-round:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+
+	/* ── 响应式 ──────────────────────────────────────────── */
+	/* 视口不够宽时导航胶囊会逼近左边缘，参数位往下让开它。
+	   1150px 是算出来的临界：胶囊 860px 居中，两侧留白 = (视口-860)/2，
+	   要容下参数位（left 48 + 宽约 55）需要视口 ≥ 1066px，留点余量取 1150。 */
+	@media (max-width: 1150px) {
+		.hero-meta {
+			top: 104px;
+		}
+	}
+
+	@media (max-width: 767px) {
+		.hero {
+			min-height: 560px;
+			margin-bottom: 3rem;
+		}
+
+		.viewfinder {
+			inset: 14px;
+		}
+
+		.viewfinder::before,
+		.viewfinder::after {
+			width: 20px;
+			height: 20px;
+		}
+
+		.hero-meta {
+			left: 30px;
+			font-size: 11px;
+		}
+
+		.meta-value {
+			font-size: 1.375rem;
+		}
+
+		/* 竖向空间紧张，竖排文字和副标题都收掉，只留标题和按钮 */
+		.hero-side,
+		.hero-subtitle {
+			display: none;
+		}
+
+		.hero-center {
+			padding: 4rem 1.25rem;
+			gap: 1rem;
+		}
+
+		.hero-foot {
+			right: 30px;
+			bottom: 26px;
+			gap: 0.5rem;
+		}
+
+		.hero-round {
+			width: 2.5rem;
+			height: 2.5rem;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.hero-dot {
+			animation: none;
+		}
+
+		.hero-btn:hover {
+			transform: none;
+		}
+	}
+</style>
+
+<script>
+	/**
+	 * 星尘：缓慢漂移的细点，叠在背景插画之上。
+	 * 只在元素存在时初始化；swup 切页后元素被替换，所以监听 astro:page-load 重新来一遍。
+	 */
+	function initHeroParticles() {
+		const canvas = document.querySelector<HTMLCanvasElement>(".hero-canvas");
+		if (!canvas || canvas.dataset.particlesReady === "true") return;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return;
+		canvas.dataset.particlesReady = "true";
+
+		const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		let particles: {
+			x: number;
+			y: number;
+			vx: number;
+			vy: number;
+			r: number;
+			warm: boolean;
+		}[] = [];
+		let width = 0;
+		let height = 0;
+		let frame = 0;
+
+		const build = () => {
+			const count = Math.max(18, Math.min(46, Math.round((width * height) / 42000)));
+			particles = Array.from({ length: count }, () => ({
+				x: Math.random() * width,
+				y: Math.random() * height,
+				vx: (Math.random() - 0.5) * 0.14,
+				vy: (Math.random() - 0.5) * 0.14,
+				r: Math.random() * 1.3 + 0.5,
+				warm: Math.random() < 0.2,
+			}));
+		};
+
+		const resize = () => {
+			const rect = canvas.getBoundingClientRect();
+			const dpr = Math.min(window.devicePixelRatio || 1, 2);
+			width = rect.width;
+			height = rect.height;
+			canvas.width = Math.round(width * dpr);
+			canvas.height = Math.round(height * dpr);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			build();
+		};
+
+		const draw = () => {
+			ctx.clearRect(0, 0, width, height);
+			for (const p of particles) {
+				ctx.fillStyle = p.warm
+					? "rgba(255, 184, 107, 0.8)"
+					: "rgba(255, 255, 255, 0.42)";
+				ctx.beginPath();
+				ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+				ctx.fill();
+			}
+		};
+
+		const step = () => {
+			for (const p of particles) {
+				p.x += p.vx;
+				p.y += p.vy;
+				if (p.x < -20) p.x = width + 20;
+				if (p.x > width + 20) p.x = -20;
+				if (p.y < -20) p.y = height + 20;
+				if (p.y > height + 20) p.y = -20;
+			}
+			draw();
+			frame = requestAnimationFrame(step);
+		};
+
+		const start = () => {
+			window.cancelAnimationFrame(frame);
+			resize();
+			// 减少动效偏好下只画静态一帧
+			if (still) draw();
+			else step();
+		};
+
+		start();
+
+		let resizeTimer = 0;
+		window.addEventListener("resize", () => {
+			window.clearTimeout(resizeTimer);
+			resizeTimer = window.setTimeout(start, 220);
+		});
+	}
+
+	initHeroParticles();
+	document.addEventListener("astro:page-load", initHeroParticles);
+	document.addEventListener("swup:contentReplaced", initHeroParticles);
+</script>

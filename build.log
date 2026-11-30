@@ -1,0 +1,258 @@
+$ npx tsx scripts/generate-github-card-data.ts && npx tsx scripts/generate-lqips.ts && npx tsx scripts/generate-wallpaper-text-colors.ts && npx tsx scripts/generate-vndb-covers.ts && astro build && npx tsx scripts/prune-pio-assets.ts && npx tsx scripts/subset-fonts.ts && npx tsx scripts/minify-inline-scripts.ts && npx tsx scripts/run-pagefind.ts
+npm warn Unknown project config "manage-package-manager-versions". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm notice run firefly@6.16.8 npx
+npm notice run tsx scripts/generate-github-card-data.ts
+[GITHUB-CARD] Cached 0 repositories (0 refreshed).
+npm warn Unknown project config "manage-package-manager-versions". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm notice run firefly@6.16.8 npx
+npm notice run tsx scripts/generate-lqips.ts
+Loaded 52 existing entries from src/constants/lqips.json
+Found 52 images, 0 new to process.
+
+Done! Processed 0/0 new images. Total: 52. Output: src/constants/lqips.json
+npm warn Unknown project config "manage-package-manager-versions". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm notice run firefly@6.16.8 npx
+npm notice run tsx scripts/generate-wallpaper-text-colors.ts
+Processing 40 wallpaper(s)...
+
+assets/images/DesktopWallpaper/city-twilight.png
+  主标题段 rgb(83, 107, 121) 平均亮度 0.399  →  #dde8ee（近白字）平均处 4.02:1【最不利处 2.20:1】
+  副标题段 rgb(62, 67, 83) 平均亮度 0.265  →  #dfe2ec（近白字）平均处 6.29:1【最不利处 2.37:1】
+assets/images/DesktopWallpaper/city-twilight.webp
+  主标题段 rgb(83, 108, 122) 平均亮度 0.399  →  #dde8ee（近白字）平均处 4.01:1【最不利处 2.20:1】
+  副标题段 rgb(62, 67, 83) 平均亮度 0.265  →  #dfe2ec（近白字）平均处 6.28:1【最不利处 2.36:1】
+assets/images/DesktopWallpaper/d1.avif
+  主标题段 rgb(200, 190, 198) 平均亮度 0.761  →  #231a21（近黑字）平均处 9.52:1【最不利处 6.72:1】
+  副标题段 rgb(210, 197, 205) 平均亮度 0.792  →  #26181f（近黑字）平均处 10.43:1【最不利处 6.73:1】
+assets/images/DesktopWallpaper/d2.avif
+  主标题段 rgb(241, 235, 229) 平均亮度 0.926  →  #2c2011（近黑字）平均处 13.69:1【最不利处 7.63:1】
+  副标题段 rgb(244, 238, 237) 平均亮度 0.940  →  #2b1812（近黑字）平均处 14.98:1【最不利处 9.17:1】
+assets/images/DesktopWallpaper/d3.avif
+  主标题段 rgb(139, 162, 190) 平均亮度 0.620  →  #111d2c（近黑字）平均处 7.15:1【最不利处 2.53:1】
+  副标题段 rgb(188, 190, 205) 平均亮度 0.749  →  #161927（近黑字）平均处 9.71:1【最不利处 6.28:1】
+assets/images/DesktopWallpaper/d4.avif
+  主标题段 rgb(192, 172, 186) 平均亮度 0.705  →  #261722（近黑字）平均处 8.30:1【最不利处 3.91:1】
+  副标题段 rgb(220, 177, 193) 平均亮度 0.751  →  #2c111b（近黑字）平均处 9.34:1【最不利处 6.33:1】
+assets/images/DesktopWallpaper/d5.avif
+  主标题段 rgb(227, 214, 218) 平均亮度 0.856  →  #2a141a（近黑字）平均处 12.39:1【最不利处 8.95:1】
+  副标题段 rgb(227, 205, 210) 平均亮度 0.832  →  #2c1117（近黑字）平均处 11.77:1【最不利处 9.17:1】
+assets/images/DesktopWallpaper/d6.avif
+  主标题段 rgb(194, 197, 204) 平均亮度 0.772  →  #1a1c24（近黑字）平均处 10.19:1【最不利处 5.57:1】
+  副标题段 rgb(194, 197, 205) 平均亮度 0.772  →  #191c24（近黑字）平均处 10.14:1【最不利处 5.64:1】
+assets/images/DesktopWallpaper/dusk-street.png
+  主标题段 rgb(95, 66, 52) 平均亮度 0.288  →  #f1e2da（近白字）平均处 5.80:1【最不利处 2.14:1】
+  副标题段 rgb(84, 63, 49) 平均亮度 0.266  →  #f1e4da（近白字）平均处 7.27:1【最不利处 3.68:1】
+assets/images/DesktopWallpaper/dusk-street.webp
+  主标题段 rgb(95, 67, 52) 平均亮度 0.288  →  #f1e2da（近白字）平均处 5.80:1【最不利处 2.11:1】
+  副标题段 rgb(84, 64, 49) 平均亮度 0.266  →  #f1e4da（近白字）平均处 7.27:1【最不利处 3.68:1】
+assets/images/DesktopWallpaper/golden-classroom.png
+  主标题段 rgb(166, 116, 65) 平均亮度 0.490  →  #2c1f11（近黑字）平均处 4.41:1【最不利处 1.47:1】
+  副标题段 rgb(116, 79, 46) 平均亮度 0.337  →  #f1e5da（近白字）平均处 5.49:1【最不利处 3.06:1】
+assets/images/DesktopWallpaper/golden-classroom.webp
+  主标题段 rgb(166, 116, 65) 平均亮度 0.490  →  #2c1f11（近黑字）平均处 4.42:1【最不利处 1.48:1】
+  副标题段 rgb(116, 79, 45) 平均亮度 0.338  →  #f1e5da（近白字）平均处 5.48:1【最不利处 3.06:1】
+assets/images/DesktopWallpaper/rain-classroom.png
+  主标题段 rgb(41, 85, 81) 平均亮度 0.280  →  #daf1ef（近白字）平均处 6.39:1【最不利处 3.33:1】
+  副标题段 rgb(45, 61, 54) 平均亮度 0.218  →  #deede6（近白字）平均处 8.79:1【最不利处 5.76:1】
+assets/images/DesktopWallpaper/rain-classroom.webp
+  主标题段 rgb(41, 85, 81) 平均亮度 0.280  →  #daf1ef（近白字）平均处 6.38:1【最不利处 3.29:1】
+  副标题段 rgb(45, 61, 54) 平均亮度 0.218  →  #deede6（近白字）平均处 8.79:1【最不利处 5.76:1】
+assets/images/DesktopWallpaper/riverside-night.png
+  主标题段 rgb(52, 49, 79) 平均亮度 0.210  →  #dddbf0（近白字）平均处 8.71:1【最不利处 5.81:1】
+  副标题段 rgb(40, 46, 67) 平均亮度 0.184  →  #dadff1（近白字）平均处 9.55:1【最不利处 6.56:1】
+assets/images/DesktopWallpaper/riverside-night.webp
+  主标题段 rgb(52, 49, 79) 平均亮度 0.210  →  #dddbf0（近白字）平均处 8.71:1【最不利处 5.96:1】
+  副标题段 rgb(40, 46, 68) 平均亮度 0.184  →  #dadff1（近白字）平均处 9.54:1【最不利处 6.57:1】
+assets/images/DesktopWallpaper/store-rain.png
+  主标题段 rgb(82, 73, 57) 平均亮度 0.288  →  #eee8dd（近白字）平均处 5.70:1【最不利处 2.14:1】
+  副标题段 rgb(84, 75, 57) 平均亮度 0.296  →  #eee8dd（近白字）平均处 6.01:1【最不利处 2.89:1】
+assets/images/DesktopWallpaper/store-rain.webp
+  主标题段 rgb(82, 73, 57) 平均亮度 0.289  →  #eee8dd（近白字）平均处 5.70:1【最不利处 2.15:1】
+  副标题段 rgb(84, 75, 57) 平均亮度 0.296  →  #eee8dd（近白字）平均处 6.01:1【最不利处 2.88:1】
+assets/images/DesktopWallpaper/sunset-river.png
+  主标题段 rgb(154, 101, 95) 平均亮度 0.455  →  #2c1412（近黑字）平均处 4.11:1【最不利处 1.41:1】
+  副标题段 rgb(99, 69, 82) 平均亮度 0.311  →  #eedde4（近白字）平均处 5.42:1【最不利处 1.98:1】
+assets/images/DesktopWallpaper/sunset-river.webp
+  主标题段 rgb(154, 101, 95) 平均亮度 0.455  →  #2c1412（近黑字）平均处 4.11:1【最不利处 1.41:1】
+  副标题段 rgb(99, 69, 82) 平均亮度 0.311  →  #eedde4（近白字）平均处 5.42:1【最不利处 2.00:1】
+assets/images/DesktopWallpaper/warm-lamp-room.png
+  主标题段 rgb(87, 68, 50) 平均亮度 0.281  →  #f1e5da（近白字）平均处 6.12:1【最不利处 1.87:1】
+  副标题段 rgb(79, 62, 43) 平均亮度 0.253  →  #f1e6da（近白字）平均处 7.62:1【最不利处 3.86:1】
+assets/images/MobileWallpaper/Japanese_anime_background_art__2026-09-16T13-23-48.png
+  主标题段 rgb(95, 99, 110) 平均亮度 0.388  →  #e2e4e9（近白字）平均处 4.43:1【最不利处 2.45:1】
+  副标题段 rgb(121, 124, 136) 平均亮度 0.488  →  #1b1d22（近黑字）平均处 4.52:1【最不利处 2.13:1】
+assets/images/MobileWallpaper/m-clouds.avif
+  主标题段 rgb(129, 117, 140) 平均亮度 0.484  →  #1f1a24（近黑字）平均处 4.31:1【最不利处 2.89:1】
+  副标题段 rgb(152, 124, 138) 平均亮度 0.525  →  #25181f（近黑字）平均处 4.90:1【最不利处 2.45:1】
+assets/images/MobileWallpaper/m-clouds.png
+  主标题段 rgb(129, 118, 140) 平均亮度 0.484  →  #1e1a24（近黑字）平均处 4.33:1【最不利处 2.89:1】
+  副标题段 rgb(152, 124, 138) 平均亮度 0.526  →  #25181f（近黑字）平均处 4.91:1【最不利处 2.46:1】
+assets/images/MobileWallpaper/m-dusk-path.png
+  主标题段 rgb(38, 51, 51) 平均亮度 0.184  →  #dfecec（近白字）平均处 8.76:1【最不利处 3.44:1】
+  副标题段 rgb(14, 37, 45) 平均亮度 0.123  →  #daebf1（近白字）平均处 12.59:1【最不利处 9.36:1】
+assets/images/MobileWallpaper/m-rain-window.png
+  主标题段 rgb(80, 81, 73) 平均亮度 0.314  →  #e7e8e3（近白字）平均处 4.65:1【最不利处 1.42:1】
+  副标题段 rgb(92, 79, 66) 平均亮度 0.321  →  #ede6de（近白字）平均处 4.84:1【最不利处 1.56:1】
+assets/images/MobileWallpaper/m-sea-stars.png
+  主标题段 rgb(9, 28, 53) 平均亮度 0.100  →  #dae4f1（近白字）平均处 13.26:1【最不利处 12.86:1】
+  副标题段 rgb(11, 35, 65) 平均亮度 0.123  →  #dae4f1（近白字）平均处 12.22:1【最不利处 11.27:1】
+assets/images/MobileWallpaper/m-sea-sunset.avif
+  主标题段 rgb(198, 130, 118) 平均亮度 0.585  →  #2c1511（近黑字）平均处 5.81:1【最不利处 3.22:1】
+  副标题段 rgb(158, 114, 122) 平均亮度 0.503  →  #291418（近黑字）平均处 4.58:1【最不利处 2.55:1】
+assets/images/MobileWallpaper/m-sea-sunset.png
+  主标题段 rgb(198, 130, 118) 平均亮度 0.585  →  #2c1511（近黑字）平均处 5.82:1【最不利处 3.22:1】
+  副标题段 rgb(159, 114, 122) 平均亮度 0.503  →  #291418（近黑字）平均处 4.58:1【最不利处 2.58:1】
+assets/images/MobileWallpaper/m-sunlit-path.avif
+  主标题段 rgb(131, 101, 62) 平均亮度 0.414  →  #f1e7da（近白字）平均处 3.66:1【最不利处 1.37:1】
+  副标题段 rgb(136, 101, 62) 平均亮度 0.419  →  #f1e6da（近白字）平均处 3.73:1【最不利处 1.62:1】
+assets/images/MobileWallpaper/m-sunlit-path.png
+  主标题段 rgb(131, 101, 62) 平均亮度 0.414  →  #f1e7da（近白字）平均处 3.65:1【最不利处 1.37:1】
+  副标题段 rgb(136, 101, 62) 平均亮度 0.419  →  #f1e6da（近白字）平均处 3.72:1【最不利处 1.61:1】
+assets/images/MobileWallpaper/m-vending-night.png
+  主标题段 rgb(29, 57, 59) 平均亮度 0.192  →  #daeff1（近白字）平均处 8.24:1【最不利处 2.84:1】
+  副标题段 rgb(16, 41, 46) 平均亮度 0.133  →  #daedf1（近白字）平均处 12.28:1【最不利处 9.05:1】
+assets/images/MobileWallpaper/m-window-sunset.avif
+  主标题段 rgb(207, 144, 102) 平均亮度 0.620  →  #2c1c11（近黑字）平均处 6.65:1【最不利处 1.64:1】
+  副标题段 rgb(138, 96, 73) 平均亮度 0.415  →  #f1e2da（近白字）平均处 3.87:1【最不利处 1.81:1】
+assets/images/MobileWallpaper/m-window-sunset.png
+  主标题段 rgb(207, 144, 102) 平均亮度 0.620  →  #2c1c11（近黑字）平均处 6.65:1【最不利处 1.64:1】
+  副标题段 rgb(138, 96, 73) 平均亮度 0.415  →  #f1e2da（近白字）平均处 3.87:1【最不利处 1.80:1】
+assets/images/MobileWallpaper/m1.avif
+  主标题段 rgb(193, 181, 210) 平均亮度 0.736  →  #1d112c（近黑字）平均处 9.43:1【最不利处 6.04:1】
+  副标题段 rgb(171, 167, 199) 平均亮度 0.674  →  #15122b（近黑字）平均处 8.70:1【最不利处 1.81:1】
+assets/images/MobileWallpaper/m2.avif
+  主标题段 rgb(226, 212, 205) 平均亮度 0.846  →  #2c1911（近黑字）平均处 11.87:1【最不利处 7.59:1】
+  副标题段 rgb(233, 223, 218) 平均亮度 0.885  →  #2c1a11（近黑字）平均处 12.95:1【最不利处 9.12:1】
+assets/images/MobileWallpaper/m3.avif
+  主标题段 rgb(192, 160, 172) 平均亮度 0.671  →  #2a131c（近黑字）平均处 7.93:1【最不利处 3.00:1】
+  副标题段 rgb(198, 176, 187) 平均亮度 0.721  →  #27161f（近黑字）平均处 8.86:1【最不利处 4.04:1】
+assets/images/MobileWallpaper/m4.avif
+  主标题段 rgb(223, 188, 164) 平均亮度 0.767  →  #2c1c11（近黑字）平均处 9.66:1【最不利处 4.37:1】
+  副标题段 rgb(196, 164, 144) 平均亮度 0.671  →  #2c1b11（近黑字）平均处 7.49:1【最不利处 2.58:1】
+assets/images/MobileWallpaper/m5.avif
+  主标题段 rgb(221, 194, 185) 平均亮度 0.789  →  #2c1811（近黑字）平均处 10.43:1【最不利处 4.45:1】
+  副标题段 rgb(205, 180, 177) 平均亮度 0.733  →  #2b1512（近黑字）平均处 9.73:1【最不利处 1.48:1】
+assets/images/MobileWallpaper/m6.avif
+  主标题段 rgb(188, 196, 195) 平均亮度 0.759  →  #1b2222（近黑字）平均处 9.44:1【最不利处 5.13:1】
+  副标题段 rgb(195, 198, 196) 平均亮度 0.773  →  #1d201e（近黑字）平均处 10.00:1【最不利处 4.23:1】
+
+Done! 40 entries → src/constants/wallpaper-text-colors.json
+npm warn Unknown project config "manage-package-manager-versions". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm notice run firefly@6.16.8 npx
+npm notice run tsx scripts/generate-vndb-covers.ts
+[VNDB] Page not enabled, skipping cover download
+[2m20:50:52[22m [34m[@astrojs/node][39m Enabling sessions with filesystem storage
+[2m20:50:53[22m [34m[content][39m Syncing content
+[2m20:50:53[22m [34m[content][39m Synced content
+[2m20:50:53[22m [34m[types][39m Generated [2m358ms[22m
+[2m20:50:53[22m [34m[build][39m output: [34m"static"[39m
+[2m20:50:53[22m [34m[build][39m mode: [34m"server"[39m
+[2m20:50:53[22m [34m[build][39m directory: [34mE:\个人博客\Firefly-master\dist\[39m
+[2m20:50:53[22m [34m[build][39m adapter: [32m@astrojs/node[39m
+[2m20:50:53[22m [34m[build][39m Collecting build info...
+[2m20:50:53[22m [34m[build][39m [32m✓ Completed in 505ms.[39m
+[2m20:50:53[22m [34m[build][39m Building server entrypoints...
+[33m[1m20:50:55[22m [WARN] [astro-icon][39m Failed to load icons from "src/icons": ENOENT: no such file or directory, scandir 'E:\个人博客\Firefly-master\src\icons\'
+[2m20:50:55[22m [34m[assets][39m Copying fonts (9 files)...
+[2m20:50:56[22m [34m[vite][39m [32m✓ built in 2.24s[39m
+[2m20:50:56[22m [34m[vite][39m [32m✓ built in 431ms[39m
+[33m[1m20:50:57[22m [WARN] [vite][39m [33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[2m20:50:57[22m [34m[vite][39m [32m✓ built in 1.09s[39m
+
+[42m[30m prerendering static routes [39m[49m
+[2m20:50:58[22m   [34m├─[39m [2m/404.html[22m [2m(+336ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/about/index.html[22m [2m(+14ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/api/allPostMeta.json[22m [2m(+3ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/api/dynamic.json[22m [2m(+42ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/archive/index.html[22m [2m(+13ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/atom/index.html[22m [2m(+18ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/atom.xml[22m [2m(+176ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/bangumi/index.html[22m [2m(+9ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/bilibili/index.html[22m [2m(+4ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/booknav/index.html[22m [2m(+13ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/categories/index.html[22m [2m(+11ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/dynamic/comments/index.html[22m [2m(+3ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/dynamic/index.html[22m [2m(+19ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/friends/index.html[22m [2m(+19ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/gallery/firefly-2026/index.html[22m [2m(+11ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/gallery/encrypted-test/index.html[22m [2m(+24ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/gallery/index.html[22m [2m(+20ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/guestbook/index.html[22m [2m(+13ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/llms.txt[22m [2m(+3ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/music/index.html[22m [2m(+11ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/myanimelist/index.html[22m [2m(+4ms)[22m 
+[2m20:50:58[22m   [34m├─[39m [2m/og/ai-knowledge-base-01.png/[22m [2m(+335ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/og/ai-knowledge-base-02.png/[22m [2m(+95ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/og/hello-fantasy.png/[22m [2m(+91ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/og/keyboard-piano.png/[22m [2m(+94ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/og/music-terrain.png/[22m [2m(+102ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/og/tech-stack.png/[22m [2m(+98ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/piano/index.html[22m [2m(+14ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/posts/hello-fantasy/index.html[22m [2m(+16ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/posts/ai-knowledge-base-01/index.html[22m [2m(+12ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/posts/ai-knowledge-base-02/index.html[22m [2m(+11ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/posts/keyboard-piano/index.html[22m [2m(+19ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/posts/tech-stack/index.html[22m [2m(+11ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/posts/music-terrain/index.html[22m [2m(+11ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/projects/music-visualizer/index.html[22m [2m(+11ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/projects/keyboard-piano/index.html[22m [2m(+11ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/projects/ai-knowledge-base/index.html[22m [2m(+10ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/projects/index.html[22m [2m(+14ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/robots.txt[22m [2m(+3ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/rss/index.html[22m [2m(+12ms)[22m 
+[2m20:50:59[22m   [34m├─[39m [2m/rss.xml[22m [2m(+255ms)[22m 
+[2m20:51:00[22m   [34m├─[39m [2m/search/index.html[22m [2m(+12ms)[22m 
+[2m20:51:00[22m   [34m├─[39m [2m/series/index.html[22m [2m(+10ms)[22m 
+[2m20:51:00[22m   [34m├─[39m [2m/sponsor/index.html[22m [2m(+11ms)[22m 
+[2m20:51:00[22m   [34m├─[39m [2m/tags/index.html[22m [2m(+10ms)[22m 
+[2m20:51:00[22m   [34m├─[39m [2m/vndb/index.html[22m [2m(+5ms)[22m 
+[2m20:51:00[22m   [34m├─[39m [2m/index.html[22m [2m(+11ms)[22m 
+[2m20:51:00[22m [32m✓ Completed in 2.48s.
+[39m
+[42m[30m generating optimized images [39m[49m
+[2m20:51:00[22m   [32m▶[39m /_astro/avatar.D9kuGQLE_2snLb.webp [2m(reused cache entry)[22m [2m(+2ms)[22m [2m(1/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/m-clouds.PnuveSWe_1m3orF.webp [2m(reused cache entry)[22m [2m(+2ms)[22m [2m(2/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/m-sunlit-path.CR8NAcJC_1VvUGV.webp [2m(reused cache entry)[22m [2m(+2ms)[22m [2m(3/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/m-window-sunset.BVwoKpxH_ZrCiiO.webp [2m(reused cache entry)[22m [2m(+2ms)[22m [2m(4/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/m-sea-sunset.Dv8vrLJv_1CiT4n.webp [2m(reused cache entry)[22m [2m(+2ms)[22m [2m(5/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/golden-classroom.tPV-EDSo_rVnAD.webp [2m(reused cache entry)[22m [2m(+2ms)[22m [2m(6/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/sunset-river.sqA3xR-J_ZYtN0r.webp [2m(reused cache entry)[22m [2m(+3ms)[22m [2m(7/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/dusk-street.DhvM6uV9_14qWeY.webp [2m(reused cache entry)[22m [2m(+3ms)[22m [2m(8/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/warm-lamp-room.BdYjiosd_UfwQ8.webp [2m(reused cache entry)[22m [2m(+3ms)[22m [2m(9/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/firefly-light.DZ-mS7Sc_Z4p5YL.webp [2m(reused cache entry)[22m [2m(+3ms)[22m [2m(10/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/firefly-dark.b7MsfgPt_RPm6p.webp [2m(reused cache entry)[22m [2m(+3ms)[22m [2m(11/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/avatar.D9kuGQLE_1vpxWx.webp [2m(reused cache entry)[22m [2m(+3ms)[22m [2m(12/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/m-clouds.PnuveSWe_2cjqOB.webp [2m(reused cache entry)[22m [2m(+3ms)[22m [2m(13/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/m-sunlit-path.CR8NAcJC_1xL2l4.webp [2m(reused cache entry)[22m [2m(+147ms)[22m [2m(14/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/m-window-sunset.BVwoKpxH_Z1nqxIg.webp [2m(reused cache entry)[22m [2m(+277ms)[22m [2m(15/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/m-sea-sunset.Dv8vrLJv_181sWr.webp [2m(reused cache entry)[22m [2m(+399ms)[22m [2m(16/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/golden-classroom.tPV-EDSo_1lX50r.webp [2m(reused cache entry)[22m [2m(+520ms)[22m [2m(17/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/sunset-river.sqA3xR-J_Z2u094R.webp [2m(reused cache entry)[22m [2m(+519ms)[22m [2m(18/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/dusk-street.DhvM6uV9_1LRNVp.webp [2m(reused cache entry)[22m [2m(+519ms)[22m [2m(19/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/firefly-light.DZ-mS7Sc_Z1n8zmu.webp [2m(reused cache entry)[22m [2m(+519ms)[22m [2m(20/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/warm-lamp-room.BdYjiosd_1z80tJ.webp [2m(reused cache entry)[22m [2m(+519ms)[22m [2m(21/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/firefly-dark.b7MsfgPt_1Ub8hw.webp [2m(reused cache entry)[22m [2m(+520ms)[22m [2m(22/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/avatar.D9kuGQLE_ZPc3do.webp [2m(reused cache entry)[22m [2m(+519ms)[22m [2m(23/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/golden-classroom.tPV-EDSo_3cFeX.webp [2m(reused cache entry)[22m [2m(+2ms)[22m [2m(24/29)[22m
+[2m20:51:00[22m   [32m▶[39m /_astro/sunset-river.sqA3xR-J_1LqB8X.webp [2m(reused cache entry)[22m [2m(+123ms)[22m [2m(25/29)[22m
+[2m20:51:01[22m   [32m▶[39m /_astro/dusk-street.DhvM6uV9_wNijc.webp [2m(reused cache entry)[22m [2m(+258ms)[22m [2m(26/29)[22m
+[2m20:51:01[22m   [32m▶[39m /_astro/warm-lamp-room.BdYjiosd_1vL8vY.webp [2m(reused cache entry)[22m [2m(+385ms)[22m [2m(27/29)[22m
+[2m20:51:01[22m   [32m▶[39m /_astro/firefly-light.DZ-mS7Sc_Z3pH8y.webp [2m(reused cache entry)[22m [2m(+511ms)[22m [2m(28/29)[22m
+[2m20:51:01[22m   [32m▶[39m /_astro/firefly-dark.b7MsfgPt_Zr6Cr1.webp [2m(reused cache entry)[22m [2m(+511ms)[22m [2m(29/29)[22m
+[2m20:51:01[22m [32m✓ Completed in 1.16s.
+[39m
+[2m20:51:01[22m [34m[build][39m Rearranging server assets...
+[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":626,"threshold":500,"scope":"turn","targets":["E:\\个人博客\\Firefly-master\\dist\\server\\.prerender\\"],"targetCount":1}
+  [1mLocation:[22m
+    [4mE:\个人博客\Firefly-master\node_modules\astro\dist\core\build\static-build.js:125:29[24m
+  [1mStack trace:[22m
+[2m    at checkBulkDeleteGuard (E:\CodeBuddy CN\resources\app\extensions\genie\out\vendor\shim\node-safe-delete-shim.cjs:404:19)
+    at tryRm (E:\CodeBuddy CN\resources\app\extensions\genie\out\vendor\shim\node-safe-delete-shim.cjs:910:5)
+    at BasicMinimalPluginContext.handler (file:///E:/%E4%B8%AA%E4%BA%BA%E5%8D%9A%E5%AE%A2/Firefly-master/node_modules/astro/dist/core/build/static-build.js:125:29)
+    at async buildEnvironments (file:///E:/%E4%B8%AA%E4%BA%BA%E5%8D%9A%E5%AE%A2/Firefly-master/node_modules/astro/dist/core/build/static-build.js:196:3)
+    at async AstroBuilder.build (file:///E:/%E4%B8%AA%E4%BA%BA%E5%8D%9A%E5%AE%A2/Firefly-master/node_modules/astro/dist/core/build/index.js:160:5)[22m
+[ELIFECYCLE] Command failed with exit code 1.

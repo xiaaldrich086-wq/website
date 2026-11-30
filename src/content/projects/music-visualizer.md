@@ -4,7 +4,7 @@ published: 2026-10-07
 order: 100
 description: 把正在播放的音乐变成会起伏的 3D 地形，与站内播放器共用同一份播放状态。
 image: ""
-status: developing
+status: published
 tags: [Three.js, Web Audio, 音乐可视化]
 link:
   - label: 打开页面
@@ -28,5 +28,5 @@ link:
 - [x] 频段驱动的地形高度
 - [x] 与站内播放器同步
 - [x] 歌单搜索与临时队列
-- [ ] 键盘钢琴接入（施工中）
+- [x] 键盘钢琴接入
 - [ ] 录制与回放

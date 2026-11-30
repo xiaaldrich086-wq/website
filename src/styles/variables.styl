@@ -250,9 +250,11 @@
   --widget-gap-desktop: var(--spacing-xl)
   
   /* 侧边栏宽度 */
+  /* 桌面侧栏收到 280px：1100px 内容区减去它和间距后，
+     正文列约 800px，扣掉卡片内边距正好容下 --prose-max 的 720px */
   --sidebar-width-mobile: 100%
-  --sidebar-width-tablet: 280px
-  --sidebar-width-desktop: 320px
+  --sidebar-width-tablet: 260px
+  --sidebar-width-desktop: 280px
 
 /* ===== 阴影变量 ===== */
 /* 阴影一律走冷蓝黑（rgb(13 16 32)）而不是中性黑：
@@ -374,3 +376,142 @@
   :root
     --container-width: var(--container-lg)
     --widget-gap: var(--widget-gap-desktop)
+
+/* ==========================================================================
+   深夜创作台 —— 最终配色与排版覆盖层
+   ==========================================================================
+   设计意图：深空黑打底，幻紫做结构与强调，暖橙只落在标签、进度、高亮这类情绪点上。
+   这一层是**固定色值**，想整体换色只改这里即可，不必再碰上面的 oklch 派生体系。
+   上面的 oklch 令牌仍然生效，只是被这里同名覆盖。
+   ========================================================================== */
+
+:root
+  /* ── 三段宽度：Hero / 列表 / 正文，各管各的节奏 ────────────
+     Hero 铺满内容列（和列表同宽 1100px），但内部文字收在 900px：
+     背景铺满、字不跟着铺满，一行才不会长得读不下去；
+     正文 720px（中文一行 30–38 字最好扫）。 */
+  --hero-text-width: 900px
+  --content-width: 1100px
+  --reading-width: 720px
+  /* 兼容既有命名：组件的 --hero-max / --narrative-max / --prose-max 都指回上面三个 */
+  --hero-max: var(--hero-text-width)
+  --narrative-max: var(--content-width)
+  --prose-max: var(--reading-width)
+  --section-gap: 5rem     /* 区块间距 80px，叙事流靠留白分段，不靠线 */
+
+  /* ── 圆角：统一放大一档，面越大角越大 ─────────────────────
+     上面四个是语义名（组件和以后的代码用），下面一列是刻度名 ——
+     组件里已有的 rounded-(--radius-large)、rounded-(--radius-2xl) 会跟着一起放大。 */
+  --radius-card: 1.25rem      /* 20px 卡片 */
+  --radius-container: 1.5rem  /* 24px 容器 / Hero */
+  --radius-button: 0.75rem    /* 12px 按钮 */
+  --radius-pill: 9999px       /* 胶囊：标签、分类项 */
+
+  --radius-sm: 0.5rem         /* 8px  */
+  --radius-md: 0.625rem       /* 10px */
+  --radius-lg: 0.75rem        /* 12px —— 按钮 */
+  --radius-xl: 1rem           /* 16px */
+  --radius-2xl: 1.25rem       /* 20px —— 卡片 */
+  --radius-3xl: 1.5rem        /* 24px —— 容器 */
+  --radius-large: 1.25rem     /* 20px —— card-base 用的就是它 */
+  --radius-full: 9999px
+
+  /* ── 阴影极淡：层级交给 1px 边框表达 ───────────────────── */
+  --shadow-sm: 0 1px 2px rgb(11 14 20 / 0.08)
+  --shadow-md: 0 2px 10px rgb(11 14 20 / 0.1)
+  --shadow-lg: 0 8px 24px rgb(11 14 20 / 0.14)
+  --shadow-xl: 0 14px 36px rgb(11 14 20 / 0.18)
+  --shadow-2xl: 0 20px 48px rgb(11 14 20 / 0.22)
+  --shadow-button: 0 6px 16px rgb(11 14 20 / 0.16)
+
+  /* ── 字体：标题走衬线（手稿感），正文走无衬线，数字用 Inter ── */
+  --font-heading: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif CN",
+    "LXGW WenKai", "Songti SC", "STSong", "SimSun", ui-serif, Georgia, serif
+  --font-body: "Inter", "Noto Sans SC", "Source Han Sans SC", "PingFang SC",
+    "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI",
+    Roboto, sans-serif
+  --font-number: "Inter", ui-sans-serif, system-ui, sans-serif
+
+  /* ── 主色：幻紫。亮色下压深一档到 #7350F0 ─────────────────
+     按钮底色配白字：4.35:1（#7C5CFF）→ 5.1:1（#7350F0），过 WCAG AA。
+     hover 态 --primary-strong 更深（白字 5.7:1），不会连带掉下去；
+     链接文字在浅底上 4.6:1，也达标。暗色模式另有定义，不在此处。 */
+  --primary: #7350F0
+  --primary-strong: #6A48E8
+  --title-active: #6A48E8
+  --btn-content: #5C3FE0
+  --link-hover: #EDE9FF
+  --link-active: #DFD8FF
+  /* 冷色基底往紫调靠，让亮色模式与幻紫同族 */
+  --hue-cool: 268
+
+  /* ── 辅助色：暖橙。亮色下压深一档才够对比度（5.4:1） ────── */
+  --accent: #C2703A
+  --accent-strong: #A85A28
+  --accent-soft: unquote("rgb(194 112 58 / 0.14)")
+  --accent-line: unquote("rgb(168 90 40 / 0.45)")
+  --toc-item-active: #A85A28
+  --selection-bg: unquote("rgb(124 92 255 / 0.22)")
+
+:root.dark
+  /* ── 底色：深空黑 #0B0E14 / 次背景 #131720 ─────────────── */
+  --page-bg: #0B0E14
+  --card-bg: #131720
+  --float-panel-bg: #131720
+  --card-bg-transparent: unquote("rgb(19 23 32 / var(--card-transparent-opacity, 0.6))")
+  --gradient-cool: #0B0E14
+  --gradient-warm: #14101C
+  --page-gradient: linear-gradient(180deg, var(--gradient-cool) 0%, var(--page-bg) 46%, var(--gradient-warm) 100%)
+
+  /* ── 主色：幻紫。--primary-strong 提亮到 6.6:1，小字也读得清 ─ */
+  --primary: #7C5CFF
+  --primary-strong: #9C84FF
+  --title-active: #9C84FF
+  --btn-content: #C4B5FF
+  --link-hover: #241F3D
+  --link-active: #1C1830
+
+  /* ── 辅助色：暖橙 #FFB86B，深底上 11.3:1 ──────────────── */
+  --accent: #FFB86B
+  --accent-strong: #FFC98A
+  --accent-soft: unquote("rgb(255 184 107 / 0.16)")
+  --accent-line: unquote("rgb(255 184 107 / 0.45)")
+
+  /* ── 文字：正文 #E6E8EE（14.2:1）/ 次文字 #8A92A6（7.2:1） ── */
+  --deep-text: #E6E8EE
+  --content-meta: #8A92A6
+
+  /* ── 边框：1px 发丝线代替阴影 ─────────────────────────── */
+  --line-color: #1F2430
+  --line-divider: #1F2430
+  --meta-divider: #2A3040
+  --muted: #1B202B
+
+  /* ── 按钮面：紫调化的中性底 ───────────────────────────── */
+  --btn-regular-bg: #1E1B33
+  --btn-regular-bg-hover: #262143
+  --btn-regular-bg-active: #2E2853
+  --btn-plain-bg-hover: #1A1826
+  --btn-plain-bg-active: #15131F
+  --btn-card-bg-hover: #1A1E2A
+  --btn-card-bg-active: #222736
+
+  /* ── 目录：当前项用暖橙点亮「读到哪了」 ─────────────────── */
+  --toc-badge-bg: #221C3A
+  --toc-btn-hover: #221C3A
+  --toc-btn-active: #2A2246
+  --toc-item-active: #FFB86B
+
+  --selection-bg: unquote("rgb(124 92 255 / 0.28)")
+  --codeblock-bg: #0F1219
+  --codeblock-topbar-bg: #0B0E14
+  --license-block-bg: #0F1219
+  --l2d-msg-bg: #3A2E7A
+
+  /* ── 暗色下阴影更淡：分层主要靠边框 ───────────────────── */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.28)
+  --shadow-md: 0 2px 10px rgb(0 0 0 / 0.32)
+  --shadow-lg: 0 8px 24px rgb(0 0 0 / 0.38)
+  --shadow-xl: 0 14px 36px rgb(0 0 0 / 0.44)
+  --shadow-2xl: 0 20px 48px rgb(0 0 0 / 0.5)
+  --shadow-navbar: 0 10px 30px -14px rgb(0 0 0 / 0.6)

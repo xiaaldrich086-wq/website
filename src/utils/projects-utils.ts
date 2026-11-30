@@ -89,14 +89,16 @@ const PROJECT_STATUS_META: Record<
 	developing: {
 		key: I18nKey.projectStatusDeveloping,
 		icon: "material-symbols:code",
-		className: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-		coverClassName: "bg-amber-500/90 text-white dark:bg-amber-600/90",
+		// 变现中 —— 用站点暖色：还没落地的东西最需要被看见
+		className: "bg-(--accent-soft) text-(--accent-strong)",
+		coverClassName: "bg-(--accent-strong) text-white",
 	},
 	published: {
 		key: I18nKey.projectStatusPublished,
 		icon: "material-symbols:rocket-launch",
-		className: "bg-green-500/15 text-green-600 dark:text-green-400",
-		coverClassName: "bg-green-600/90 text-white dark:bg-green-700/90",
+		// 已变现 —— 落地的东西归到冷色结构里，全站只保留冷暖两个色相
+		className: "bg-(--primary)/12 text-(--primary-strong)",
+		coverClassName: "bg-(--primary-strong) text-white",
 	},
 	archived: {
 		key: I18nKey.projectStatusArchived,
@@ -149,4 +151,29 @@ export function getProjectStatusMeta(status: string): {
 		coverClassName: meta.coverClassName,
 		known: true,
 	};
+}
+
+export type ProjectProgress = {
+	/** 已完成的条目数 */
+	done: number;
+	/** 条目总数 */
+	total: number;
+	/** 完成百分比（0-100） */
+	percent: number;
+};
+
+/**
+ * 「变现进度」：统计项目正文里的 markdown 复选框（`- [x]` / `- [ ]`）。
+ *
+ * 在项目正文里照常写进度清单，首页台账与项目卡片就会自动显示完成度，
+ * 不需要额外维护字段。正文里没有复选框的项目返回 null，调用方据此隐藏进度。
+ */
+export function getProjectProgress(body?: string): ProjectProgress | null {
+	if (!body) return null;
+	const boxes = body.match(/^[ \t]*[-*][ \t]+\[(?: |x|X)\]/gm);
+	if (!boxes || boxes.length === 0) return null;
+
+	const done = boxes.filter((box) => /\[[xX]\]/.test(box)).length;
+	const total = boxes.length;
+	return { done, total, percent: Math.round((done / total) * 100) };
 }
